@@ -1,0 +1,29 @@
+[Unit]
+Description=Wenzhou Token Rank Standalone Service (shihanai.com/tokenrank)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tokenrank
+Group=tokenrank
+WorkingDirectory=/srv/tokenrank/current
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3100
+EnvironmentFile=-/etc/tokenrank/tokenrank.env
+ExecStart=/usr/bin/node /srv/tokenrank/current/server/index.mjs
+Restart=always
+RestartSec=3
+
+# Strict resource and filesystem isolation from shihanai-api.service
+MemoryMax=512M
+CPUQuota=50%
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/shihanai-tokenrank /var/log/shihanai-tokenrank
+
+[Install]
+WantedBy=multi-user.target

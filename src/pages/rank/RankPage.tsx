@@ -1,0 +1,470 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { getLeaderboard, getRankApiErrorMessage } from '@/api/rank';
+import { SiteFooter, SiteTopbar } from '@/components/SiteChrome';
+import { ConnectModal, JoinModal, RecoveryModal, RulesModal } from './RankDialogs';
+import type { RankIdentity, RankModal } from './RankDialogs';
+import { clearRankIdentity, writeRankIdentity } from './rank-identity';
+import {
+  avatarTone,
+  buildPublicShareUrl,
+  buildRankSearch,
+  formatMetricValue,
+  formatTokens,
+  hasJoinIntent,
+  initials,
+  METRICS,
+  RANGES,
+  readRankFilters,
+  type RankFilters,
+} from './rank-utils';
+import { ShareCardDialog } from './ShareCardDialog';
+import { ShareFallback } from './ShareFallback';
+import {
+  TOKEN_TOOLS,
+  type LeaderboardResponse,
+  type LeaderRow,
+  type RankMetric,
+  type RankRange,
+  type TokenTool,
+} from '@shared/api.interface';
+
+interface ScoreProps {
+  row: LeaderRow;
+  metric: RankMetric;
+}
+
+const Score: React.FC<ScoreProps> = ({ row, metric }) =>
+  metric === 'cost' ? (
+    <>
+      ${row.estimatedCost.toFixed(2)}
+      <small> 估算</small>
+    </>
+  ) : (
+    <>
+      {formatTokens(metric === 'direct' ? row.directTokens : row.totalTokens)}
+      <small> tokens</small>
+    </>
+  );
+
+const PodiumCard: React.FC<ScoreProps & { index: number; search: string }> = ({
+  row,
+  index,
+  metric,
+  search,
+}) => (
+  <Link
+    className={`podium-card place-${index + 1}`}
+    to={{ pathname: `/member/${encodeURIComponent(row.memberId)}`, search }}
+    aria-label={`查看 ${row.displayName} 的 Token 使用历史`}
+  >
+    <div className="place-mark">
+      {index + 1}
+      <sup>{index === 0 ? 'ST' : index === 1 ? 'ND' : 'RD'}</sup>
+    </div>
+    <div className={`avatar large ${avatarTone(index)}`}>{initials(row.displayName)}</div>
+    <div className="podium-name">
+      <h3>{row.displayName}</h3>
+      {row.isDemo && <span>演示</span>}
+    </div>
+    <p>{row.manifesto}</p>
+    <div className="podium-score">
+      <Score row={row} metric={metric} />
+    </div>
+    <div className="tool-list">
+      {row.tools.map((item) => (
+        <span key={item.name}>
+          {item.name} {formatMetricValue(item.value, metric)}
+        </span>
+      ))}
+    </div>
+    <span className="view-profile">查看使用历史 →</span>
+  </Link>
+);
+
+const RankRow: React.FC<ScoreProps & { index: number; search: string }> = ({
+  row,
+  index,
+  metric,
+  search,
+}) => (
+  <Link
+    className="rank-row"
+    to={{ pathname: `/member/${encodeURIComponent(row.memberId)}`, search }}
+    aria-label={`查看 ${row.displayName} 的 Token 使用历史`}
+  >
+    <div className="rank-person">
+      <b>{String(row.rank).padStart(2, '0')}</b>
+      <div className={`avatar ${avatarTone(index)}`}>{initials(row.displayName)}</div>
+      <div>
+        <strong>
+          {row.displayName}
+          {row.isDemo && <i>演示</i>}
+        </strong>
+        <small>{row.manifesto}</small>
+      </div>
+    </div>
+    <div className="rank-tools">
+      {row.tools.map((item) => (
+        <span key={item.name}>{item.name}</span>
+      ))}
+    </div>
+    <div className="rank-score">
+      <strong>
+        <Score row={row} metric={metric} />
+      </strong>
+      <small>{metric === 'cost' ? `${formatTokens(row.totalTokens)} tokens` : `≈ $${row.estimatedCost.toFixed(2)}`}</small>
+    </div>
+  </Link>
+);
+
+const LoadingRows: React.FC = () => (
+  <div className="loading-list" aria-label="排行榜加载中" aria-busy="true">
+    {[1, 2, 3, 4].map((item) => (
+      <div key={item}>
+        <i />
+        <span />
+        <b />
+      </div>
+    ))}
+  </div>
+);
+
+interface RankPageProps {
+  identity: RankIdentity | null;
+  onIdentityChange: (next: RankIdentity | null) => void;
+}
+
+export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const filters: RankFilters = useMemo(() => readRankFilters(location.search), [location.search]);
+  const { range, tool, metric } = filters;
+  const normalizedSearch = useMemo(() => buildRankSearch(filters, location.search), [filters, location.search]);
+
+  const [data, setData] = useState<LeaderboardResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [retryVersion, setRetryVersion] = useState(0);
+  const [modal, setModal] = useState<RankModal>(null);
+  const [notice, setNotice] = useState('');
+  const [manualShareUrl, setManualShareUrl] = useState('');
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareData, setShareData] = useState<LeaderboardResponse | null>(null);
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    document.title = '温州 Token Rank 榜 · 瓯越算力志';
+  }, []);
+
+  useEffect(() => {
+    if (hasJoinIntent(location.search)) {
+      setModal(identity ? 'connect' : 'join');
+    }
+    if (location.search !== normalizedSearch) {
+      navigate({ pathname: location.pathname, search: normalizedSearch, hash: location.hash }, { replace: true });
+    }
+  }, [identity, location.hash, location.pathname, location.search, navigate, normalizedSearch]);
+
+  useEffect(() => {
+    if (location.hash !== '#ranking') return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById('ranking')?.scrollIntoView({ block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.hash]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const requestId = ++requestIdRef.current;
+    setLoading(true);
+    setLoadError('');
+    setData(null);
+
+    const load = async () => {
+      try {
+        const payload = await getLeaderboard({ range, tool, metric }, { signal: controller.signal });
+        if (requestId === requestIdRef.current) setData(payload);
+      } catch (caught) {
+        if (!controller.signal.aborted && requestId === requestIdRef.current) {
+          setLoadError(getRankApiErrorMessage(caught, '榜单加载失败，请稍后重试'));
+        }
+      } finally {
+        if (requestId === requestIdRef.current) setLoading(false);
+      }
+    };
+
+    void load();
+    return () => controller.abort();
+  }, [metric, range, retryVersion, tool]);
+
+  const topThree = useMemo(() => data?.rows.slice(0, 3) ?? [], [data]);
+  const remaining = useMemo(() => data?.rows.slice(3) ?? [], [data]);
+  const currentRangeLabel = RANGES.find(([value]) => value === range)?.[1] ?? '今天';
+
+  const share = () => {
+    setManualShareUrl('');
+    setShareOpen(true);
+    void getLeaderboard({ range: '7d', tool: 'all', metric: 'direct' })
+      .then((payload) => setShareData(payload))
+      .catch(() => setShareData(data));
+  };
+
+  const completeManualShare = () => {
+    setManualShareUrl('');
+    setNotice('榜单链接已复制，可直接发送');
+  };
+
+  const openData = () => setModal(identity ? 'connect' : 'join');
+
+  const beginFilterChange = () => {
+    requestIdRef.current += 1;
+    setLoading(true);
+    setLoadError('');
+    setData(null);
+  };
+
+  const updateFilters = (nextFilters: RankFilters) => {
+    const nextSearch = buildRankSearch(nextFilters, location.search);
+    if (nextSearch === normalizedSearch) return;
+    beginFilterChange();
+    navigate({ pathname: location.pathname, search: nextSearch, hash: location.hash }, { replace: true });
+  };
+
+  const selectTool = (value: TokenTool | 'all') => updateFilters({ ...filters, tool: value });
+  const selectRange = (value: RankRange) => updateFilters({ ...filters, range: value });
+  const selectMetric = (value: RankMetric) => updateFilters({ ...filters, metric: value });
+
+  const goToRanking = () => {
+    if (location.hash !== '#ranking') {
+      navigate({ pathname: location.pathname, search: normalizedSearch, hash: '#ranking' });
+    }
+    document.getElementById('ranking')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const joined = (value: RankIdentity, mode: 'created' | 'imported' = 'created') => {
+    writeRankIdentity(value);
+    onIdentityChange(value);
+    setModal('connect');
+    setNotice(mode === 'imported' ? `欢迎回来，${value.displayName}` : '身份创建成功，接下来只需运行一次接入命令');
+  };
+
+  const handleLogout = () => {
+    clearRankIdentity();
+    onIdentityChange(null);
+    setNotice('已清除本浏览器保存的身份');
+  };
+
+  const updatedLabel = data?.updatedAt
+    ? new Date(data.updatedAt).toLocaleTimeString('zh-CN', {
+        timeZone: 'Asia/Shanghai',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '—';
+
+  return (
+    <main className="site-shell">
+      <div className="paper-noise" aria-hidden="true" />
+      <SiteTopbar
+        identity={identity}
+        onOpenJoinOrConnect={openData}
+        onOpenRules={() => setModal('rules')}
+        onOpenShare={share}
+      />
+
+      <section className="hero wrap">
+        <div className="hero-copy">
+          <h1 className="eyebrow"><span /> 从温州出发 · 向所有 AI 实干家开放</h1>
+          <div className="hero-actions">
+            <button className="primary-button" type="button" onClick={openData}>
+              {identity ? '查看我的接入命令' : '一次接入 · 自动上榜'}
+              <span aria-hidden="true">↗</span>
+            </button>
+            <button className="ghost-button" type="button" onClick={goToRanking}>
+              先看看榜单 <span aria-hidden="true">↓</span>
+            </button>
+            <Link className="ghost-button" to="/posts">
+              交流广场 <span aria-hidden="true">→</span>
+            </Link>
+            <button className="ghost-button mobile-share-button" type="button" onClick={share}>
+              分享榜单 <span aria-hidden="true">↗</span>
+            </button>
+          </div>
+          <p>
+            <button className="text-button" type="button" onClick={() => setModal('recover')}>
+              用量缺失或从旧站迁移？点此恢复历史 →
+            </button>
+          </p>
+          <div className="trust-row">
+            <span>✓ 每 30 分钟自动同步</span>
+            <span>✓ 不读取代码与对话</span>
+            <span>✓ 不限地域</span>
+          </div>
+        </div>
+        <div className="hero-mark" aria-hidden="true">
+          <div className="sun" />
+          <svg viewBox="0 0 560 330">
+            <path className="river river-back" d="M-20 211 C87 159 144 265 250 207 C340 158 411 202 584 128" />
+            <path className="river" d="M-20 244 C87 192 155 293 262 235 C358 183 438 219 584 158" />
+            <path className="hill" d="M-20 232 C42 185 75 171 119 191 C166 213 198 137 250 157 C306 178 326 111 388 137 C452 164 472 95 584 121" />
+          </svg>
+          <div className="stamp"><b>瓯越</b><span>算力志</span></div>
+          <p>以用量为尺<br />看见每一次创造</p>
+        </div>
+      </section>
+
+      <section className="ledger wrap" id="ranking">
+        <div className="section-heading">
+          <div>
+            <p className="section-kicker">DAILY LEDGER · 每日更新</p>
+            <h2>Token 风云榜</h2>
+          </div>
+          <div className="live-chip"><i /> 数据持续更新</div>
+        </div>
+        <div className="control-deck">
+          <div className="tool-tabs scroll-row" aria-label="工具筛选">
+            {(['all', ...TOKEN_TOOLS] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={tool === item ? 'active' : ''}
+                aria-pressed={tool === item}
+                onClick={() => selectTool(item)}
+              >
+                {item === 'all' ? '全部工具' : item}
+              </button>
+            ))}
+          </div>
+          <div className="filter-row">
+            <div className="period-tabs scroll-row" aria-label="时间范围">
+              {RANGES.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={range === value ? 'active' : ''}
+                  aria-pressed={range === value}
+                  onClick={() => selectRange(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="metric-tabs" aria-label="统计口径">
+              {METRICS.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={metric === value ? 'active' : ''}
+                  aria-pressed={metric === value}
+                  onClick={() => selectMetric(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="summary-line" aria-busy={loading}>
+          <div>
+            <span>{currentRangeLabel}累计</span>
+            <strong>
+              {loading ? '—' : metric === 'cost' ? `$${(data?.total ?? 0).toFixed(2)}` : formatTokens(data?.total ?? 0)}
+              {!loading && metric !== 'cost' && <small> tokens</small>}
+            </strong>
+          </div>
+          <div>
+            <span>参与人数</span>
+            <strong>{loading ? '—' : (data?.participants ?? '—')}<small> 人</small></strong>
+          </div>
+          <p>
+            {loading
+              ? '正在读取对应筛选条件的数据…'
+              : loadError
+                ? '本次读取失败，当前未展示旧数据'
+                : data?.demoMode
+                  ? '当前展示演示数据，第一位真实参与者加入后将自动切换'
+                  : `最近同步 ${updatedLabel}`}
+          </p>
+        </div>
+
+        {loading ? (
+          <LoadingRows />
+        ) : loadError ? (
+          <div className="empty-state rank-error-state" role="alert">
+            <span>○</span>
+            <h3>榜单暂时没有加载出来</h3>
+            <p>{loadError}</p>
+            <button className="primary-button compact" type="button" onClick={() => setRetryVersion((v) => v + 1)}>
+              重新加载
+            </button>
+          </div>
+        ) : data?.rows.length ? (
+          <>
+            <div className="podium">
+              {topThree.map((row, index) => (
+                <PodiumCard key={row.memberId} row={row} index={index} metric={metric} search={normalizedSearch} />
+              ))}
+            </div>
+            {remaining.length > 0 && (
+              <div className="rank-table">
+                <div className="rank-head">
+                  <span>排名 / 使用者</span>
+                  <span>主要工具</span>
+                  <span>{metric === 'cost' ? '估算费用' : 'Token 用量'}</span>
+                </div>
+                {remaining.map((row, index) => (
+                  <RankRow key={row.memberId} row={row} index={index + 3} metric={metric} search={normalizedSearch} />
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="empty-state">
+            <span>○</span>
+            <h3>这一档还没人上榜</h3>
+            <p>你可以成为第一个。</p>
+            <button className="primary-button compact" type="button" onClick={openData}>加入榜单</button>
+          </div>
+        )}
+      </section>
+
+      <section className="open-call wrap">
+        <div className="call-number">0577</div>
+        <div>
+          <p>温州区号，也是我们的开放暗号</p>
+          <h2>榜单叫温州，<br />但朋友来自四方。</h2>
+        </div>
+        <div className="call-action">
+          <p>无论你身在温州、杭州、深圳，还是世界任何地方，只要你在认真使用 AI，都欢迎留下自己的刻度。</p>
+          <button className="light-button" type="button" onClick={openData}>
+            加入这份民间记录 <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </section>
+
+      <SiteFooter onOpenRules={() => setModal('rules')} />
+
+      {modal === 'join' && <JoinModal onClose={() => setModal(null)} onJoined={joined} />}
+      {modal === 'connect' && identity && (
+        <ConnectModal identity={identity} onClose={() => setModal(null)} onLogout={handleLogout} />
+      )}
+      {modal === 'recover' && <RecoveryModal onClose={() => setModal(null)} />}
+      {modal === 'rules' && <RulesModal onClose={() => setModal(null)} />}
+      {shareOpen && (
+        <ShareCardDialog
+          variant="site"
+          leaderboard={shareData ?? data ?? undefined}
+          publicUrl={buildPublicShareUrl('/?join=1&from=site-share')}
+          onClose={() => setShareOpen(false)}
+          onNotice={setNotice}
+          onManualShare={setManualShareUrl}
+        />
+      )}
+      {notice && <div className="toast" role="status" onAnimationEnd={() => setNotice('')}>{notice}</div>}
+      {manualShareUrl && (
+        <ShareFallback url={manualShareUrl} onClose={() => setManualShareUrl('')} onCopied={completeManualShare} />
+      )}
+    </main>
+  );
+};
