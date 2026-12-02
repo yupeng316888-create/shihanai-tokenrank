@@ -57,14 +57,36 @@ async function run() {
 
     await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' });
     await page.waitForSelector('.podium-card');
+    await page.waitForSelector('.ouyue-index');
     const podiumCount = await page.locator('.podium-card').count();
     assert.ok(podiumCount >= 1 && podiumCount <= 3, `Expected 1..3 podium cards on today view, got ${podiumCount}`);
 
-    // Switch time range to 30d and verify 3 podium cards + rank rows render
+    // Switch time range to 30d and verify 3 podium cards + rank rows + topModel tag render
     await page.getByRole('button', { name: '近 30 天' }).click();
     await page.waitForSelector('.rank-row');
     assert.equal(await page.locator('.podium-card').count(), 3, 'Expected 3 podium cards in 30d leaderboard');
     assert.ok((await page.locator('.rank-row').count()) >= 1, 'Expected rank rows in 30d leaderboard');
+    assert.ok((await page.locator('.model-tag').count()) >= 1, 'Expected primary model tags on leaderboard');
+
+    // Switch across Tool Board, Model Board, and Records Board
+    await page.locator('.board-view-tabs').getByRole('button', { name: '工具榜' }).click();
+    await page.waitForSelector('.insight-row');
+    assert.ok((await page.locator('.insight-row').count()) >= 1, 'Expected tool insight rows');
+
+    await page.locator('.board-view-tabs').getByRole('button', { name: '模型榜' }).click();
+    await page.waitForSelector('.insight-row');
+    assert.ok((await page.locator('.insight-row').count()) >= 1, 'Expected model insight rows');
+
+    await page.locator('.board-view-tabs').getByRole('button', { name: '纪录榜' }).click();
+    await page.waitForSelector('.records-board .rank-row');
+    await page.locator('.records-board').getByRole('button', { name: '单日纪录' }).click();
+    await page.waitForSelector('.records-board .rank-row');
+    await page.locator('.records-board').getByRole('button', { name: '单月纪录' }).click();
+    await page.waitForSelector('.records-board .rank-row');
+
+    // Return to 个人榜
+    await page.locator('.board-view-tabs').getByRole('button', { name: '个人榜' }).click();
+    await page.waitForSelector('.podium-card');
 
     // Open Rules modal (migrated from timereset.ai) & expand PlatformSupport
     await page.getByRole('button', { name: '统计规则', exact: true }).click();

@@ -43,8 +43,10 @@ export function normalizeRankMetric(value) {
 
 export function normalizeRankTool(value) {
   if (value === undefined || value === 'all') return 'all';
-  const tool = TOKEN_TOOLS.find((item) => item === value);
-  if (tool) return tool;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (/^[\p{L}\p{N} ._:/-]{1,80}$/u.test(trimmed)) return trimmed;
+  }
   throw httpError(400, 'tool 参数无效');
 }
 
@@ -258,12 +260,15 @@ export function buildLeaderboardResponse(allReports, range, tool, metric, nowTim
   const visibility = visibleReports(allReports);
   const bounds = rangeBounds(range, nowTimestamp);
   const accumulators = new Map();
+  const globalToolTotals = new Map();
 
   visibility.reports.forEach((report) => {
+    const totalTokens = reportTotal(report);
+    globalToolTotals.set(report.tool, (globalToolTotals.get(report.tool) ?? 0) + totalTokens);
+
     if (report.reportDate < bounds.start || report.reportDate > bounds.end || (tool !== 'all' && report.tool !== tool)) {
       return;
     }
-    const totalTokens = reportTotal(report);
     const current = accumulators.get(report.memberId) ?? {
       memberId: report.memberId,
       displayName: report.displayName,
@@ -273,6 +278,7 @@ export function buildLeaderboardResponse(allReports, range, tool, metric, nowTim
       directTokens: 0,
       estimatedCost: 0,
       tools: new Map(),
+      models: new Map(),
     };
     const directTokens = report.inputTokens + report.outputTokens;
     const estimatedCost = reportCost(report);
@@ -281,29 +287,291 @@ export function buildLeaderboardResponse(allReports, range, tool, metric, nowTim
     current.estimatedCost += estimatedCost;
     const val = metricValue({ totalTokens, directTokens, estimatedCost }, metric);
     current.tools.set(report.tool, (current.tools.get(report.tool) ?? 0) + val);
+    current.models.set(report.model, (current.models.get(report.model) ?? 0) + val);
     accumulators.set(report.memberId, current);
   });
 
-  const unranked = [...accumulators.values()].map((item) => ({
-    memberId: item.memberId,
-    displayName: item.displayName,
-    manifesto: item.manifesto,
-    isDemo: item.isDemo,
-    value: metricValue(item, metric),
-    totalTokens: item.totalTokens,
-    directTokens: item.directTokens,
-    estimatedCost: item.estimatedCost,
-    tools: sortedLeaderToolBreakdown(item.tools, 3),
-  }));
+  const unranked = [...accumulators.values()].map((item) => {
+    const topModels = sortedLeaderToolBreakdown(item.models, 1);
+    return {
+      memberId: item.memberId,
+      displayName: item.displayName,
+      manifesto: item.manifesto,
+      isDemo: item.isDemo,
+      value: metricValue(item, metric),
+      totalTokens: item.totalTokens,
+      directTokens: item.directTokens,
+      estimatedCost: item.estimatedCost,
+      tools: sortedLeaderToolBreakdown(item.tools, 3),
+      topModel: topModels[0]?.name ?? null,
+    };
+  });
   unranked.sort((left, right) => right.value - left.value || left.displayName.localeCompare(right.displayName, 'zh-CN'));
   const rows = unranked.map((row, index) => ({ ...row, rank: index + 1 }));
+
+  const detectedTools = sortedBreakdown(globalToolTotals).map((item) => item.name);
+  const availableTools = detectedTools.length
+    ? detectedTools
+    : [...TOKEN_TOOLS];
 
   return {
     rows,
     total: rows.reduce((sum, row) => sum + row.value, 0),
     participants: rows.length,
     demoMode: visibility.demoMode,
+    availableTools,
     updatedAt: latestTimestamp(visibility.reports, nowTimestamp),
+  };
+}
+
+function aggregateDailyUsage(allReports, usageDaysRows, today) {
+  const hasRealReports = allReports.some((r) => !r.isDemo);
+  const hasRealUsage = usageDaysRows.some((r) => !r.isDemo && r.totalTokens > 0);
+  const useRealOnly = hasRealReports || hasRealUsage;
+
+  // Map: memberId -> Map(date -> totalTokens)
+  const memberDaily = new Map();
+  const usageMembers = new Set();
+
+  usageDaysRows.forEach((row) => {
+    if (useRealOnly ? row.isDemo : !row.isDemo) return;
+    if (!isCalendarDate(row.date) || row.date > today || row.totalTokens <= 0) return;
+    usageMembers.add(row.memberId);
+    let days = memberDaily.get(row.memberId);
+    if (!days) {
+      days = new Map();
+      memberDaily.set(row.memberId, days);
+    }
+    days.set(row.date, (days.get(row.date) ?? 0) + row.totalTokens);
+  });
+
+  allReports.forEach((report) => {
+    if (useRealOnly ? report.isDemo : !report.isDemo) return;
+    if (usageMembers.has(report.memberId) || !isCalendarDate(report.reportDate) || report.reportDate > today) return;
+    const total = reportTotal(report);
+    if (total <= 0) return;
+    let days = memberDaily.get(report.memberId);
+    if (!days) {
+      days = new Map();
+      memberDaily.set(report.memberId, days);
+    }
+    days.set(report.reportDate, (days.get(report.reportDate) ?? 0) + total);
+  });
+
+  return { memberDaily, demoMode: !useRealOnly };
+}
+
+export function buildOverviewResponse(allReports, usageDaysRows, nowTimestamp = Date.now()) {
+  const today = shanghaiDate(nowTimestamp);
+  const start30d = shiftDate(today, -29);
+  const { memberDaily, demoMode } = aggregateDailyUsage(allReports, usageDaysRows, today);
+
+  let totalCumulativeTokens = 0;
+  let totalMembers = 0;
+  const byDateTokens = new Map();
+  const byDateMembers = new Map();
+
+  memberDaily.forEach((days, memberId) => {
+    let memberSum = 0;
+    days.forEach((tokens, date) => {
+      if (tokens <= 0) return;
+      memberSum += tokens;
+      totalCumulativeTokens += tokens;
+      if (date >= start30d && date <= today) {
+        byDateTokens.set(date, (byDateTokens.get(date) ?? 0) + tokens);
+        let set = byDateMembers.get(date);
+        if (!set) {
+          set = new Set();
+          byDateMembers.set(date, set);
+        }
+        set.add(memberId);
+      }
+    });
+    if (memberSum > 0) totalMembers += 1;
+  });
+
+  const dailySeries = Array.from({ length: 30 }, (_v, idx) => {
+    const date = shiftDate(start30d, idx);
+    return {
+      date,
+      totalTokens: byDateTokens.get(date) ?? 0,
+      participants: byDateMembers.get(date)?.size ?? 0,
+    };
+  });
+
+  const todayEntry = dailySeries[dailySeries.length - 1] ?? { totalTokens: 0, participants: 0 };
+  const total30d = dailySeries.reduce((sum, item) => sum + item.totalTokens, 0);
+  const active30dDays = dailySeries.filter((item) => item.totalTokens > 0).length;
+
+  return {
+    today,
+    demoMode,
+    totalCumulativeTokens,
+    totalMembers,
+    todayTokens: todayEntry.totalTokens,
+    todayParticipants: todayEntry.participants,
+    avgDaily30d: active30dDays > 0 ? Math.round(total30d / active30dDays) : 0,
+    dailySeries,
+    updatedAt: latestTimestamp(allReports, nowTimestamp),
+  };
+}
+
+export function buildInsightsResponse(allReports, range, metric, nowTimestamp = Date.now()) {
+  const visibility = visibleReports(allReports);
+  const bounds = rangeBounds(range, nowTimestamp);
+  const toolAcc = new Map();
+  const modelAcc = new Map();
+
+  const touch = (map, key, report, totals) => {
+    const cur = map.get(key) ?? {
+      name: key,
+      totalTokens: 0,
+      directTokens: 0,
+      estimatedCost: 0,
+      members: new Set(),
+    };
+    cur.totalTokens += totals.totalTokens;
+    cur.directTokens += totals.directTokens;
+    cur.estimatedCost += totals.estimatedCost;
+    cur.members.add(report.memberId);
+    map.set(key, cur);
+  };
+
+  visibility.reports.forEach((report) => {
+    if (report.reportDate < bounds.start || report.reportDate > bounds.end) return;
+    const totals = {
+      totalTokens: reportTotal(report),
+      directTokens: report.inputTokens + report.outputTokens,
+      estimatedCost: reportCost(report),
+    };
+    touch(toolAcc, report.tool, report, totals);
+    touch(modelAcc, report.model, report, totals);
+  });
+
+  const finalize = (map) => {
+    const list = [...map.values()].map((item) => ({
+      name: item.name,
+      value: metricValue(item, metric),
+      totalTokens: item.totalTokens,
+      directTokens: item.directTokens,
+      estimatedCost: item.estimatedCost,
+      participants: item.members.size,
+    }));
+    list.sort((a, b) => b.value - a.value || b.participants - a.participants || a.name.localeCompare(b.name, 'zh-CN'));
+    const grandTotal = list.reduce((sum, item) => sum + item.value, 0);
+    return list.map((item, idx) => ({
+      ...item,
+      rank: idx + 1,
+      percentage: grandTotal > 0 ? (item.value / grandTotal) * 100 : 0,
+    }));
+  };
+
+  return {
+    range,
+    metric,
+    demoMode: visibility.demoMode,
+    tools: finalize(toolAcc),
+    models: finalize(modelAcc),
+    updatedAt: latestTimestamp(visibility.reports, nowTimestamp),
+  };
+}
+
+export function buildRecordsResponse(allReports, usageDaysRows, membersById, nowTimestamp = Date.now()) {
+  const today = shanghaiDate(nowTimestamp);
+  const yesterday = shiftDate(today, -1);
+  const { memberDaily, demoMode } = aggregateDailyUsage(allReports, usageDaysRows, today);
+
+  const streaks = [];
+  const peakDays = [];
+  const peakMonths = [];
+
+  memberDaily.forEach((days, memberId) => {
+    const meta = membersById.get(memberId);
+    if (!meta) return;
+
+    const sortedDates = [...days.entries()]
+      .filter(([, tokens]) => tokens > 0)
+      .sort((a, b) => a[0].localeCompare(b[0]));
+    if (!sortedDates.length) return;
+
+    let bestDay = { date: sortedDates[0][0], tokens: sortedDates[0][1] };
+    const monthTotals = new Map();
+    let totalTokens = 0;
+
+    let bestStreak = 0;
+    let bestStart = sortedDates[0][0];
+    let bestEnd = sortedDates[0][0];
+    let runLen = 0;
+    let runStart = sortedDates[0][0];
+    let prevDate = null;
+
+    for (const [date, tokens] of sortedDates) {
+      totalTokens += tokens;
+      if (tokens > bestDay.tokens) bestDay = { date, tokens };
+      const month = date.slice(0, 7);
+      monthTotals.set(month, (monthTotals.get(month) ?? 0) + tokens);
+
+      if (prevDate && shiftDate(prevDate, 1) === date) {
+        runLen += 1;
+      } else {
+        runLen = 1;
+        runStart = date;
+      }
+      if (runLen > bestStreak || (runLen === bestStreak && date > bestEnd)) {
+        bestStreak = runLen;
+        bestStart = runStart;
+        bestEnd = date;
+      }
+      prevDate = date;
+    }
+
+    const lastDate = sortedDates[sortedDates.length - 1][0];
+    const currentStreak = lastDate === today || lastDate === yesterday ? runLen : 0;
+
+    let bestMonth = { month: '', tokens: 0 };
+    monthTotals.forEach((tokens, month) => {
+      if (tokens > bestMonth.tokens) bestMonth = { month, tokens };
+    });
+
+    streaks.push({
+      memberId,
+      displayName: meta.displayName,
+      manifesto: meta.manifesto,
+      days: bestStreak,
+      currentStreak,
+      startDate: bestStart,
+      endDate: bestEnd,
+      totalTokens,
+    });
+    peakDays.push({
+      memberId,
+      displayName: meta.displayName,
+      manifesto: meta.manifesto,
+      tokens: bestDay.tokens,
+      date: bestDay.date,
+    });
+    if (bestMonth.tokens > 0) {
+      peakMonths.push({
+        memberId,
+        displayName: meta.displayName,
+        manifesto: meta.manifesto,
+        tokens: bestMonth.tokens,
+        month: bestMonth.month,
+      });
+    }
+  });
+
+  streaks.sort((a, b) => b.days - a.days || b.currentStreak - a.currentStreak || b.totalTokens - a.totalTokens);
+  peakDays.sort((a, b) => b.tokens - a.tokens || b.date.localeCompare(a.date));
+  peakMonths.sort((a, b) => b.tokens - a.tokens || b.month.localeCompare(a.month));
+
+  return {
+    demoMode,
+    participants: memberDaily.size,
+    streak: streaks.slice(0, 50).map((row, idx) => ({ ...row, rank: idx + 1 })),
+    peakDay: peakDays.slice(0, 50).map((row, idx) => ({ ...row, rank: idx + 1 })),
+    peakMonth: peakMonths.slice(0, 50).map((row, idx) => ({ ...row, rank: idx + 1 })),
+    updatedAt: latestTimestamp(allReports, nowTimestamp),
   };
 }
 

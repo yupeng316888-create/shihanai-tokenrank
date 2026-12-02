@@ -1,7 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { getLeaderboard, getRankApiErrorMessage, verifyMemberIdentity } from '@/api/rank';
+import {
+  getInsights,
+  getLeaderboard,
+  getOverview,
+  getRankApiErrorMessage,
+  getRecords,
+  verifyMemberIdentity,
+} from '@/api/rank';
 import { SiteFooter, SiteTopbar } from '@/components/SiteChrome';
+import { InsightsBoard, OuyueIndexBar, RecordsBoard } from './BoardExtras';
 import { ConnectModal, JoinModal, RecoveryModal, RulesModal } from './RankDialogs';
 import type { RankIdentity, RankModal } from './RankDialogs';
 import { clearRankIdentity, writeRankIdentity } from './rank-identity';
@@ -22,12 +30,16 @@ import { ShareCardDialog } from './ShareCardDialog';
 import { ShareFallback } from './ShareFallback';
 import {
   TOKEN_TOOLS,
+  type InsightsResponse,
   type LeaderboardResponse,
   type LeaderRow,
+  type OverviewResponse,
   type RankMetric,
   type RankRange,
-  type TokenTool,
+  type RecordsResponse,
 } from '@shared/api.interface';
+
+type BoardTab = 'people' | 'tools' | 'models' | 'records';
 
 interface ScoreProps {
   row: LeaderRow;
@@ -77,6 +89,7 @@ const PodiumCard: React.FC<ScoreProps & { index: number; search: string }> = ({
           {item.name} {formatMetricValue(item.value, metric)}
         </span>
       ))}
+      {row.topModel && <span className="model-tag">主力模型 · {row.topModel}</span>}
     </div>
     <span className="view-profile">查看使用历史 →</span>
   </Link>
@@ -108,6 +121,7 @@ const RankRow: React.FC<ScoreProps & { index: number; search: string }> = ({
       {row.tools.map((item) => (
         <span key={item.name}>{item.name}</span>
       ))}
+      {row.topModel && <span className="model-tag">{row.topModel}</span>}
     </div>
     <div className="rank-score">
       <strong>
@@ -146,6 +160,17 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [retryVersion, setRetryVersion] = useState(0);
+  const [boardTab, setBoardTab] = useState<BoardTab>('people');
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [insights, setInsights] = useState<InsightsResponse | null>(null);
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [insightsError, setInsightsError] = useState('');
+  const [insightsRetry, setInsightsRetry] = useState(0);
+  const [records, setRecords] = useState<RecordsResponse | null>(null);
+  const [recordsLoading, setRecordsLoading] = useState(false);
+  const [recordsError, setRecordsError] = useState('');
+  const [recordsRetry, setRecordsRetry] = useState(0);
+  const [availableTools, setAvailableTools] = useState<string[]>([...TOKEN_TOOLS]);
   const [modal, setModal] = useState<RankModal>(null);
   const [recoverAttempt, setRecoverAttempt] = useState<number | undefined>(undefined);
   const [notice, setNotice] = useState('');
@@ -185,7 +210,12 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
     const load = async () => {
       try {
         const payload = await getLeaderboard({ range, tool, metric }, { signal: controller.signal });
-        if (requestId === requestIdRef.current) setData(payload);
+        if (requestId === requestIdRef.current) {
+          setData(payload);
+          if (payload.availableTools?.length) {
+            setAvailableTools(payload.availableTools);
+          }
+        }
       } catch (caught) {
         if (!controller.signal.aborted && requestId === requestIdRef.current) {
           setLoadError(getRankApiErrorMessage(caught, '榜单加载失败，请稍后重试'));
@@ -198,6 +228,58 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
     void load();
     return () => controller.abort();
   }, [metric, range, retryVersion, tool]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getOverview({ signal: controller.signal })
+      .then((payload) => {
+        if (!controller.signal.aborted) setOverview(payload);
+      })
+      .catch(() => {
+        // non-blocking summary banner
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (boardTab !== 'tools' && boardTab !== 'models') return;
+    const controller = new AbortController();
+    setInsightsLoading(true);
+    setInsightsError('');
+    getInsights({ range, metric }, { signal: controller.signal })
+      .then((payload) => {
+        if (!controller.signal.aborted) setInsights(payload);
+      })
+      .catch((caught) => {
+        if (!controller.signal.aborted) {
+          setInsightsError(getRankApiErrorMessage(caught, '统计加载失败，请稍后重试'));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setInsightsLoading(false);
+      });
+    return () => controller.abort();
+  }, [boardTab, metric, range, insightsRetry]);
+
+  useEffect(() => {
+    if (boardTab !== 'records') return;
+    const controller = new AbortController();
+    setRecordsLoading(true);
+    setRecordsError('');
+    getRecords({ signal: controller.signal })
+      .then((payload) => {
+        if (!controller.signal.aborted) setRecords(payload);
+      })
+      .catch((caught) => {
+        if (!controller.signal.aborted) {
+          setRecordsError(getRankApiErrorMessage(caught, '纪录榜加载失败，请稍后重试'));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRecordsLoading(false);
+      });
+    return () => controller.abort();
+  }, [boardTab, recordsRetry]);
 
   const topThree = useMemo(() => data?.rows.slice(0, 3) ?? [], [data]);
   const remaining = useMemo(() => data?.rows.slice(3) ?? [], [data]);
@@ -232,9 +314,16 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
     navigate({ pathname: location.pathname, search: nextSearch, hash: location.hash }, { replace: true });
   };
 
-  const selectTool = (value: TokenTool | 'all') => updateFilters({ ...filters, tool: value });
+  const selectTool = (value: string) => updateFilters({ ...filters, tool: value });
   const selectRange = (value: RankRange) => updateFilters({ ...filters, range: value });
   const selectMetric = (value: RankMetric) => updateFilters({ ...filters, metric: value });
+
+  const toolTabList = useMemo(() => {
+    const base = availableTools.length ? availableTools : [...TOKEN_TOOLS];
+    const items = ['all', ...base];
+    if (tool !== 'all' && !items.includes(tool)) items.push(tool);
+    return items;
+  }, [availableTools, tool]);
 
   const goToRanking = () => {
     if (location.hash !== '#ranking') {
@@ -372,118 +461,178 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
         </div>
       </section>
 
+      <OuyueIndexBar overview={overview} />
+
       <section className="ledger wrap" id="ranking">
         <div className="section-heading">
           <div>
             <p className="section-kicker">DAILY LEDGER · 每日更新</p>
             <h2>Token 风云榜</h2>
           </div>
-          <div className="live-chip"><i /> 数据持续更新</div>
-        </div>
-        <div className="control-deck">
-          <div className="tool-tabs scroll-row" aria-label="工具筛选">
-            {(['all', ...TOKEN_TOOLS] as const).map((item) => (
+          <div className="board-view-tabs" role="tablist" aria-label="榜单视角">
+            {(
+              [
+                ['people', '个人榜'],
+                ['tools', '工具榜'],
+                ['models', '模型榜'],
+                ['records', '纪录榜'],
+              ] as const
+            ).map(([value, label]) => (
               <button
-                key={item}
+                key={value}
                 type="button"
-                className={tool === item ? 'active' : ''}
-                aria-pressed={tool === item}
-                onClick={() => selectTool(item)}
+                className={boardTab === value ? 'active' : ''}
+                aria-selected={boardTab === value}
+                onClick={() => setBoardTab(value)}
               >
-                {item === 'all' ? '全部工具' : item}
+                {label}
               </button>
             ))}
           </div>
-          <div className="filter-row">
-            <div className="period-tabs scroll-row" aria-label="时间范围">
-              {RANGES.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={range === value ? 'active' : ''}
-                  aria-pressed={range === value}
-                  onClick={() => selectRange(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="metric-tabs" aria-label="统计口径">
-              {METRICS.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={metric === value ? 'active' : ''}
-                  aria-pressed={metric === value}
-                  onClick={() => selectMetric(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="summary-line" aria-busy={loading}>
-          <div>
-            <span>{currentRangeLabel}累计</span>
-            <strong>
-              {loading ? '—' : metric === 'cost' ? `$${(data?.total ?? 0).toFixed(2)}` : formatTokens(data?.total ?? 0)}
-              {!loading && metric !== 'cost' && <small> tokens</small>}
-            </strong>
-          </div>
-          <div>
-            <span>参与人数</span>
-            <strong>{loading ? '—' : (data?.participants ?? '—')}<small> 人</small></strong>
-          </div>
-          <p>
-            {loading
-              ? '正在读取对应筛选条件的数据…'
-              : loadError
-                ? '本次读取失败，当前未展示旧数据'
-                : data?.demoMode
-                  ? '当前展示演示数据，第一位真实参与者加入后将自动切换'
-                  : `最近同步 ${updatedLabel}`}
-          </p>
         </div>
 
-        {loading ? (
-          <LoadingRows />
-        ) : loadError ? (
-          <div className="empty-state rank-error-state" role="alert">
-            <span>○</span>
-            <h3>榜单暂时没有加载出来</h3>
-            <p>{loadError}</p>
-            <button className="primary-button compact" type="button" onClick={() => setRetryVersion((v) => v + 1)}>
-              重新加载
-            </button>
-          </div>
-        ) : data?.rows.length ? (
-          <>
-            <div className="podium">
-              {topThree.map((row, index) => (
-                <PodiumCard key={row.memberId} row={row} index={index} metric={metric} search={normalizedSearch} />
-              ))}
-            </div>
-            {remaining.length > 0 && (
-              <div className="rank-table">
-                <div className="rank-head">
-                  <span>排名 / 使用者</span>
-                  <span>主要工具</span>
-                  <span>{metric === 'cost' ? '估算费用' : 'Token 用量'}</span>
-                </div>
-                {remaining.map((row, index) => (
-                  <RankRow key={row.memberId} row={row} index={index + 3} metric={metric} search={normalizedSearch} />
+        {boardTab !== 'records' && (
+          <div className="control-deck">
+            {boardTab === 'people' && (
+              <div className="tool-tabs scroll-row" aria-label="工具筛选">
+                {toolTabList.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={tool === item ? 'active' : ''}
+                    aria-pressed={tool === item}
+                    onClick={() => selectTool(item)}
+                  >
+                    {item === 'all' ? '全部工具' : item}
+                  </button>
                 ))}
               </div>
             )}
-          </>
-        ) : (
-          <div className="empty-state">
-            <span>○</span>
-            <h3>这一档还没人上榜</h3>
-            <p>你可以成为第一个。</p>
-            <button className="primary-button compact" type="button" onClick={openData}>加入榜单</button>
+            <div className="filter-row">
+              <div className="period-tabs scroll-row" aria-label="时间范围">
+                {RANGES.map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={range === value ? 'active' : ''}
+                    aria-pressed={range === value}
+                    onClick={() => selectRange(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="metric-tabs" aria-label="统计口径">
+                {METRICS.map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={metric === value ? 'active' : ''}
+                    aria-pressed={metric === value}
+                    onClick={() => selectMetric(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
+        )}
+
+        {boardTab === 'people' && (
+          <>
+            <div className="summary-line" aria-busy={loading}>
+              <div>
+                <span>{currentRangeLabel}累计</span>
+                <strong>
+                  {loading ? '—' : metric === 'cost' ? `$${(data?.total ?? 0).toFixed(2)}` : formatTokens(data?.total ?? 0)}
+                  {!loading && metric !== 'cost' && <small> tokens</small>}
+                </strong>
+              </div>
+              <div>
+                <span>参与人数</span>
+                <strong>{loading ? '—' : (data?.participants ?? '—')}<small> 人</small></strong>
+              </div>
+              <p>
+                {loading
+                  ? '正在读取对应筛选条件的数据…'
+                  : loadError
+                    ? '本次读取失败，当前未展示旧数据'
+                    : data?.demoMode
+                      ? '当前展示演示数据，第一位真实参与者加入后将自动切换'
+                      : `最近同步 ${updatedLabel}`}
+              </p>
+            </div>
+
+            {loading ? (
+              <LoadingRows />
+            ) : loadError ? (
+              <div className="empty-state rank-error-state" role="alert">
+                <span>○</span>
+                <h3>榜单暂时没有加载出来</h3>
+                <p>{loadError}</p>
+                <button className="primary-button compact" type="button" onClick={() => setRetryVersion((v) => v + 1)}>
+                  重新加载
+                </button>
+              </div>
+            ) : data?.rows.length ? (
+              <>
+                <div className="podium">
+                  {topThree.map((row, index) => (
+                    <PodiumCard key={row.memberId} row={row} index={index} metric={metric} search={normalizedSearch} />
+                  ))}
+                </div>
+                {remaining.length > 0 && (
+                  <div className="rank-table">
+                    <div className="rank-head">
+                      <span>排名 / 使用者</span>
+                      <span>主力工具 / 模型</span>
+                      <span>{metric === 'cost' ? '估算费用' : 'Token 用量'}</span>
+                    </div>
+                    {remaining.map((row, index) => (
+                      <RankRow key={row.memberId} row={row} index={index + 3} metric={metric} search={normalizedSearch} />
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="empty-state">
+                <span>○</span>
+                <h3>这一档还没人上榜</h3>
+                <p>你可以成为第一个。</p>
+                <button className="primary-button compact" type="button" onClick={openData}>加入榜单</button>
+              </div>
+            )}
+          </>
+        )}
+
+        {(boardTab === 'tools' || boardTab === 'models') && (
+          <InsightsBoard
+            kind={boardTab}
+            rows={boardTab === 'tools' ? (insights?.tools ?? []) : (insights?.models ?? [])}
+            metric={metric}
+            loading={insightsLoading}
+            error={insightsError}
+            onRetry={() => setInsightsRetry((v) => v + 1)}
+            onSelectTool={
+              boardTab === 'tools'
+                ? (toolName) => {
+                    selectTool(toolName);
+                    setBoardTab('people');
+                  }
+                : undefined
+            }
+          />
+        )}
+
+        {boardTab === 'records' && (
+          <RecordsBoard
+            data={records}
+            loading={recordsLoading}
+            error={recordsError}
+            search={normalizedSearch}
+            onRetry={() => setRecordsRetry((v) => v + 1)}
+          />
         )}
       </section>
 

@@ -42,6 +42,7 @@ export interface LeaderRow {
   directTokens: number;
   estimatedCost: number;
   tools: LeaderToolBreakdown[];
+  topModel?: string | null;
 }
 
 export interface LeaderboardResponse {
@@ -49,6 +50,84 @@ export interface LeaderboardResponse {
   total: number;
   participants: number;
   demoMode: boolean;
+  availableTools?: string[];
+  updatedAt: string;
+}
+
+export interface OverviewDailyPoint {
+  date: string;
+  totalTokens: number;
+  participants: number;
+}
+
+export interface OverviewResponse {
+  today: string;
+  demoMode: boolean;
+  totalCumulativeTokens: number;
+  totalMembers: number;
+  todayTokens: number;
+  todayParticipants: number;
+  avgDaily30d: number;
+  dailySeries: OverviewDailyPoint[];
+  updatedAt: string;
+}
+
+export interface InsightRow {
+  rank: number;
+  name: string;
+  value: number;
+  totalTokens: number;
+  directTokens: number;
+  estimatedCost: number;
+  participants: number;
+  percentage: number;
+}
+
+export interface InsightsResponse {
+  range: RankRange;
+  metric: RankMetric;
+  demoMode: boolean;
+  tools: InsightRow[];
+  models: InsightRow[];
+  updatedAt: string;
+}
+
+export interface RecordStreakRow {
+  rank: number;
+  memberId: string;
+  displayName: string;
+  manifesto: string;
+  days: number;
+  currentStreak: number;
+  startDate: string;
+  endDate: string;
+  totalTokens: number;
+}
+
+export interface RecordPeakDayRow {
+  rank: number;
+  memberId: string;
+  displayName: string;
+  manifesto: string;
+  tokens: number;
+  date: string;
+}
+
+export interface RecordPeakMonthRow {
+  rank: number;
+  memberId: string;
+  displayName: string;
+  manifesto: string;
+  tokens: number;
+  month: string;
+}
+
+export interface RecordsResponse {
+  demoMode: boolean;
+  participants: number;
+  streak: RecordStreakRow[];
+  peakDay: RecordPeakDayRow[];
+  peakMonth: RecordPeakMonthRow[];
   updatedAt: string;
 }
 

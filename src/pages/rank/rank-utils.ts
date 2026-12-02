@@ -1,10 +1,8 @@
-import {
-  TOKEN_TOOLS,
-  type MemberStatsResponse,
-  type MemberStatsSummary,
-  type RankMetric,
-  type RankRange,
-  type TokenTool,
+import type {
+  MemberStatsResponse,
+  MemberStatsSummary,
+  RankMetric,
+  RankRange,
 } from '@shared/api.interface';
 
 export const PUBLIC_SHARE_BASE_URL = 'https://www.shihanai.com/tokenrank';
@@ -111,22 +109,24 @@ export const avatarTone = (index: number): string =>
 
 export interface RankFilters {
   range: RankRange;
-  tool: TokenTool | 'all';
+  tool: string;
   metric: RankMetric;
 }
 
 const DEFAULT_FILTERS: RankFilters = { range: 'today', tool: 'all', metric: 'total' };
 
+const VALID_TOOL_RE = /^[\p{L}\p{N} ._:/-]{1,80}$/u;
+
 export const readRankFilters = (search: string): RankFilters => {
   const params = new URLSearchParams(search);
   const rangeValue = params.get('range');
-  const toolValue = params.get('tool');
+  const toolValue = params.get('tool')?.trim() ?? '';
   const metricValue = params.get('metric');
   const range: RankRange = RANGES.some(([value]) => value === rangeValue)
     ? (rangeValue as RankRange)
     : DEFAULT_FILTERS.range;
-  const tool: TokenTool | 'all' = toolValue === 'all' || TOKEN_TOOLS.some((value) => value === toolValue)
-    ? (toolValue as TokenTool | 'all')
+  const tool: string = toolValue === 'all' || VALID_TOOL_RE.test(toolValue)
+    ? toolValue
     : DEFAULT_FILTERS.tool;
   const metric: RankMetric = METRICS.some(([value]) => value === metricValue)
     ? (metricValue as RankMetric)

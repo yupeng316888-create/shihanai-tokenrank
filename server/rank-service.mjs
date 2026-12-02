@@ -1,8 +1,11 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { buildMemberVoyageProgress } from './rank-progress.mjs';
 import {
+  buildInsightsResponse,
   buildLeaderboardResponse,
   buildMemberStatsResponse,
+  buildOverviewResponse,
+  buildRecordsResponse,
   cleanText,
   collectorUpgradeStatus,
   httpError,
@@ -73,6 +76,19 @@ export function createRankService(db) {
   const stmtLoadUsageDays = db.prepare(`
     SELECT member_id AS memberId, report_date AS date, total_tokens AS totalTokens, direct_tokens AS directTokens
     FROM member_usage_day WHERE member_id = ?
+  `);
+
+  const stmtLoadAllUsageDays = db.prepare(`
+    SELECT u.member_id AS memberId, m.is_demo AS isDemo, u.report_date AS date,
+           COALESCE(SUM(u.total_tokens), 0) AS totalTokens
+    FROM member_usage_day u
+    INNER JOIN rank_member m ON u.member_id = m.id
+    GROUP BY u.member_id, m.is_demo, u.report_date
+  `);
+
+  const stmtLoadAllMembers = db.prepare(`
+    SELECT id, display_name AS displayName, manifesto, is_demo AS isDemo
+    FROM rank_member
   `);
 
   const stmtLoadUsageRanking = db.prepare(`
@@ -236,6 +252,38 @@ export function createRankService(db) {
         normalizeRankTool(toolValue),
         normalizeRankMetric(metricValue),
       );
+    },
+
+    getOverview() {
+      const reports = loadCurrentReports();
+      const usageDaysRows = stmtLoadAllUsageDays.all().map((row) => ({
+        ...row,
+        isDemo: Boolean(row.isDemo),
+        totalTokens: Number(row.totalTokens),
+      }));
+      return buildOverviewResponse(reports, usageDaysRows);
+    },
+
+    getInsights(rangeValue, metricValue) {
+      const reports = loadCurrentReports();
+      return buildInsightsResponse(
+        reports,
+        normalizeRankRange(rangeValue),
+        normalizeRankMetric(metricValue),
+      );
+    },
+
+    getRecords() {
+      const reports = loadCurrentReports();
+      const usageDaysRows = stmtLoadAllUsageDays.all().map((row) => ({
+        ...row,
+        isDemo: Boolean(row.isDemo),
+        totalTokens: Number(row.totalTokens),
+      }));
+      const membersById = new Map(
+        stmtLoadAllMembers.all().map((m) => [m.id, { ...m, isDemo: Boolean(m.isDemo) }]),
+      );
+      return buildRecordsResponse(reports, usageDaysRows, membersById);
     },
 
     getMemberStats(memberId) {

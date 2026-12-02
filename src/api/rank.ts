@@ -2,14 +2,16 @@ import { isMemberStatsResponse } from '@/pages/rank/rank-utils';
 import type {
   CreateMemberRequest,
   CreateMemberResponse,
+  InsightsResponse,
   LeaderboardResponse,
   MemberStatsResponse,
+  OverviewResponse,
   RankMetric,
   RankRange,
+  RecordsResponse,
   SetMemberGoalRequest,
   SetMemberGoalResponse,
   SetupInfo,
-  TokenTool,
   VerifiedMemberResponse,
 } from '@shared/api.interface';
 
@@ -17,7 +19,7 @@ export const APP_BASE_PATH = '/tokenrank';
 
 export interface LeaderboardParams {
   range: RankRange;
-  tool: TokenTool | 'all';
+  tool: string;
   metric: RankMetric;
 }
 
@@ -84,6 +86,24 @@ export async function getLeaderboard(
     throw new Error('榜单返回的数据格式不正确，请稍后重试');
   }
   return payload;
+}
+
+export async function getOverview(options: RequestOptions = {}): Promise<OverviewResponse> {
+  return requestJson<OverviewResponse>(`${APP_BASE_PATH}/api/overview`, { signal: options.signal });
+}
+
+export async function getInsights(
+  params: { range: RankRange; metric: RankMetric },
+  options: RequestOptions = {},
+): Promise<InsightsResponse> {
+  const qs = new URLSearchParams({ range: params.range, metric: params.metric });
+  return requestJson<InsightsResponse>(`${APP_BASE_PATH}/api/insights?${qs.toString()}`, {
+    signal: options.signal,
+  });
+}
+
+export async function getRecords(options: RequestOptions = {}): Promise<RecordsResponse> {
+  return requestJson<RecordsResponse>(`${APP_BASE_PATH}/api/records`, { signal: options.signal });
 }
 
 export async function getMemberStats(

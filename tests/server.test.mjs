@@ -261,11 +261,32 @@ test('full HTTP API lifecycle: members, collect, stats, goals, and community', a
     });
     assert.equal(deviceConflict.status, 409);
 
-    // 4. Verify leaderboard, member stats, verify, and goal setting
+    // 4. Verify leaderboard, overview, insights, records, member stats, verify, and goal setting
     const board = await fetch(`${baseUrl}/api/leaderboard?range=7d`).then((r) => r.json());
     assert.equal(board.participants, 1);
     assert.equal(board.rows[0].displayName, '温州开发者A');
     assert.equal(board.rows[0].totalTokens, 1_300_000);
+    assert.equal(board.rows[0].topModel, 'Claude Sonnet');
+    assert.ok(Array.isArray(board.availableTools) && board.availableTools.includes('Codex'));
+
+    // Dynamic tool filter should accept extended tools (e.g. Antigravity)
+    const antigravityBoard = await fetch(`${baseUrl}/api/leaderboard?range=7d&tool=Antigravity`).then((r) => r.json());
+    assert.equal(antigravityBoard.participants, 0);
+
+    const overview = await fetch(`${baseUrl}/api/overview`).then((r) => r.json());
+    assert.equal(overview.totalMembers, 1);
+    assert.equal(overview.totalCumulativeTokens, 1_300_000);
+    assert.equal(overview.dailySeries.length, 30);
+
+    const insights = await fetch(`${baseUrl}/api/insights?range=7d&metric=total`).then((r) => r.json());
+    assert.equal(insights.tools.length, 2);
+    assert.equal(insights.models.length, 2);
+    assert.equal(insights.tools[0].name, 'Claude Code');
+
+    const records = await fetch(`${baseUrl}/api/records`).then((r) => r.json());
+    assert.equal(records.streak[0].days, 2);
+    assert.equal(records.peakDay[0].tokens, 950_000);
+    assert.ok(records.peakMonth[0].tokens >= 950_000);
 
     const stats = await fetch(`${baseUrl}/openapi/members/${alice.memberId}/stats`).then((r) => r.json());
     assert.equal(stats.summary.activeDays, 2);

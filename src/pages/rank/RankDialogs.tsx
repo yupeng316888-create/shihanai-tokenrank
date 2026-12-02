@@ -455,10 +455,10 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({ identity, onClose, o
 export function PlatformSupport() {
   return (
     <details className="platform-support">
-      <summary>可接入哪些 AI 工具？</summary>
-      <p>同一台电脑只需接入一次，采集器会汇总多个工具的用量，不需要为每个模型注册账户。</p>
-      <p><b>核心支持工具：</b>Codex、Claude Code、WorkBuddy、OpenCode、Hermes、Gemini CLI、Pi。</p>
-      <p><b>扩展引擎识别：</b>Cursor、Kimi、Antigravity、Grok CLI、Qwen CLI、CodeBuddy、ZCode、OpenClaw 等，随统计引擎自动汇总并保留原始模型名。</p>
+      <summary>可接入哪些 AI 工具？（已支持 20+ 主流工具）</summary>
+      <p>同一台电脑只需接入一次，采集器会自动识别并汇总所有已安装工具的用量，排行榜筛选栏也会动态展示大家实际使用的工具。</p>
+      <p><b>主力编程与智能体工具：</b>Codex、Claude Code、Antigravity、WorkBuddy、Cursor、OpenCode、Gemini CLI、Hermes、Pi（Oh My Pi）。</p>
+      <p><b>扩展与 IDE 插件支持：</b>Qoder、OpenClaw、CodeBuddy、ZCode、Kimi、Qwen CLI、Grok CLI、Cline、Roo Code、Kilo Code、Kiro、Droid 等，并保留原始模型名。</p>
       <p>没有记录到本机的纯网页聊天和云端任务不会凭空计入；仅上报按天汇总的数量，不上传代码与对话。</p>
     </details>
   );

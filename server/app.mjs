@@ -85,6 +85,31 @@ export function createApp(options) {
   );
 
   router.get(
+    '/api/overview',
+    handleRoute((_req, res) => {
+      res.setHeader('Cache-Control', 'public, max-age=30');
+      res.json(rankService.getOverview());
+    }),
+  );
+
+  router.get(
+    '/api/insights',
+    handleRoute((req, res) => {
+      const data = rankService.getInsights(req.query.range, req.query.metric);
+      res.setHeader('Cache-Control', 'public, max-age=15');
+      res.json(data);
+    }),
+  );
+
+  router.get(
+    '/api/records',
+    handleRoute((_req, res) => {
+      res.setHeader('Cache-Control', 'public, max-age=30');
+      res.json(rankService.getRecords());
+    }),
+  );
+
+  router.get(
     '/api/rank-analytics',
     handleRoute((_req, res) => {
       res.setHeader('Cache-Control', 'public, max-age=30');
