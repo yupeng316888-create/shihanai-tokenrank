@@ -23,9 +23,21 @@ if [ -z "$ASSET_BASE" ] || { [ "$UPGRADE" -eq 0 ] && { [ -z "$SERVER" ] || [ -z 
   echo "接入参数不完整，请回到榜单重新复制专属命令。" >&2
   exit 1
 fi
-if [ "$UPGRADE" -eq 1 ] && [ ! -s "$HOME/.wenzhou-token-rank/config.json" ]; then
-  echo "没有找到已接入账户，请在榜单使用原账户的专属接入命令。" >&2
-  exit 1
+if [ "$UPGRADE" -eq 1 ]; then
+  if [ ! -s "$HOME/.wenzhou-token-rank/config.json" ] && [ -s "$HOME/.local/share/wenzhou-token-rank/config.json" ]; then
+    mkdir -p "$HOME/.wenzhou-token-rank"
+    chmod 700 "$HOME/.wenzhou-token-rank"
+    cp "$HOME/.local/share/wenzhou-token-rank/config.json" "$HOME/.wenzhou-token-rank/config.json"
+    chmod 600 "$HOME/.wenzhou-token-rank/config.json"
+    if [ -s "$HOME/.local/share/wenzhou-token-rank/sequence.json" ] && [ ! -s "$HOME/.wenzhou-token-rank/sequence.json" ]; then
+      cp "$HOME/.local/share/wenzhou-token-rank/sequence.json" "$HOME/.wenzhou-token-rank/sequence.json"
+      chmod 600 "$HOME/.wenzhou-token-rank/sequence.json"
+    fi
+  fi
+  if [ ! -s "$HOME/.wenzhou-token-rank/config.json" ]; then
+    echo "没有找到已接入账户，请在榜单使用原账户的专属接入命令。" >&2
+    exit 1
+  fi
 fi
 ASSET_BASE=${ASSET_BASE%/}
 
