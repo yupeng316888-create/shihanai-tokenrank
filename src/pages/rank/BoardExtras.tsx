@@ -9,6 +9,7 @@ import type {
 import { avatarTone, formatMetricValue, formatTokens, initials, shortDate } from './rank-utils';
 
 export const OuyueIndexBar: React.FC<{ overview: OverviewResponse | null }> = ({ overview }) => {
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
   if (!overview) return null;
   const maxDaily = Math.max(...overview.dailySeries.map((d) => d.totalTokens), 1);
 
@@ -41,19 +42,33 @@ export const OuyueIndexBar: React.FC<{ overview: OverviewResponse | null }> = ({
         </div>
       </div>
       <div className="ouyue-index-chart" aria-label="近 30 天全榜算力趋势">
-        <div className="ouyue-spark-bars">
+        <div className="ouyue-spark-bars" onMouseLeave={() => setActiveIdx(null)}>
           {overview.dailySeries.map((item, idx) => {
             const isToday = idx === overview.dailySeries.length - 1;
             const pct = item.totalTokens > 0 ? Math.max(8, (item.totalTokens / maxDaily) * 100) : 3;
-            const title = `${shortDate(item.date)}：${formatTokens(item.totalTokens)} tokens（${item.participants} 人活跃）`;
+            const amountLabel = formatTokens(item.totalTokens);
+            const active = activeIdx === idx;
             return (
-              <span
+              <button
                 key={item.date}
-                className={`ouyue-spark-bar${isToday ? ' today' : ''}${item.totalTokens === 0 ? ' zero' : ''}`}
-                style={{ height: `${pct}%` }}
-                title={title}
-                aria-label={title}
-              />
+                type="button"
+                className={`ouyue-spark-slot${active ? ' active' : ''}`}
+                aria-label={`${shortDate(item.date)} ${amountLabel}`}
+                onMouseEnter={() => setActiveIdx(idx)}
+                onFocus={() => setActiveIdx(idx)}
+                onBlur={() => setActiveIdx((cur) => (cur === idx ? null : cur))}
+              >
+                {active && (
+                  <span className="ouyue-spark-tip" role="tooltip">
+                    {amountLabel}
+                  </span>
+                )}
+                <i
+                  aria-hidden="true"
+                  className={`ouyue-spark-bar${isToday ? ' today' : ''}${item.totalTokens === 0 ? ' zero' : ''}`}
+                  style={{ height: `${pct}%` }}
+                />
+              </button>
             );
           })}
         </div>

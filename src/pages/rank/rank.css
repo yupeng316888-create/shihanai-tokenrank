@@ -595,20 +595,34 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   gap: 8px;
 }
 .ouyue-spark-bars {
-  height: 54px;
+  height: 56px;
   display: grid;
   grid-template-columns: repeat(30, minmax(3px, 1fr));
-  align-items: end;
+  align-items: stretch;
   gap: 3px;
   padding-bottom: 4px;
   border-bottom: 1px solid var(--line);
 }
+.ouyue-spark-slot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ouyue-spark-slot:focus-visible {
+  outline: none;
+}
 .ouyue-spark-bar {
   display: block;
+  width: 100%;
   background: rgba(22, 33, 39, .24);
   transition: background .15s ease;
 }
-.ouyue-spark-bar:hover {
+.ouyue-spark-slot:hover .ouyue-spark-bar,
+.ouyue-spark-slot.active .ouyue-spark-bar {
   background: var(--ink);
 }
 .ouyue-spark-bar.today {
@@ -616,6 +630,51 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .ouyue-spark-bar.zero {
   background: rgba(22, 33, 39, .08);
+}
+.ouyue-spark-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  background: var(--ink);
+  color: var(--paper-light);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  z-index: 4;
+}
+.voyage-share-url-pill {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color .15s ease, color .15s ease;
+}
+.voyage-share-url-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.voyage-share-url-pill em {
+  flex-shrink: 0;
+  font-style: normal;
+  font-weight: 650;
+  color: var(--red);
+}
+.voyage-share-url-pill:hover {
+  border-color: var(--red);
 }
 .ouyue-spark-caption {
   display: flex;

@@ -83,9 +83,19 @@ export const ShareCardDialog: React.FC<ShareCardDialogProps> = ({
   const [poster, setPoster] = useState<GeneratedPoster | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const shareUrl = useMemo(() => safePublicUrl(publicUrl), [publicUrl]);
   const qrUrl = useMemo(() => buildDirectQrUrl(shareUrl), [shareUrl]);
+  const displayUrl = useMemo(() => {
+    try {
+      const u = new URL(qrUrl);
+      const cleanPath = u.pathname.replace(/\/+$/, '') || '';
+      return `${u.host.replace(/^www\./, '')}${cleanPath}`;
+    } catch {
+      return 'shihanai.com/tokenrank';
+    }
+  }, [qrUrl]);
   const isWechat = typeof navigator !== 'undefined' && /MicroMessenger/i.test(navigator.userAgent);
   const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   const displayName = member?.member.displayName ?? '一位 AI 实干家';
@@ -106,7 +116,7 @@ export const ShareCardDialog: React.FC<ShareCardDialogProps> = ({
   const shareTitle = variant === 'member' ? `${displayName}的瓯越航程` : '温州 Token Rank榜本周开航令';
   const shareText = variant === 'member'
     ? `${displayName}的瓯越航程：${progress?.shareHeadline ?? '用真实开工留下 AI 航迹。'}`
-    : '本周开航令：7天留下3个 AI 开工日。温州发起，参与不限地区。';
+    : '本周开航令：7天留下3个 AI 开工日。';
 
   const capturePoster = async (): Promise<GeneratedPoster | null> => {
     if (poster) return poster;
@@ -147,6 +157,8 @@ export const ShareCardDialog: React.FC<ShareCardDialogProps> = ({
     if (copied) {
       const message = '公开链接已复制';
       setStatus(message);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 1800);
       onNotice(message);
       return;
     }
@@ -286,7 +298,6 @@ export const ShareCardDialog: React.FC<ShareCardDialogProps> = ({
                   <i className="voyage-share-route-stop" />
                   <i className="voyage-share-route-stop" />
                 </div>
-                <p className="voyage-share-site-open">温州发起，参与不限地区</p>
               </div>
             )}
 
@@ -311,7 +322,16 @@ export const ShareCardDialog: React.FC<ShareCardDialogProps> = ({
                 </div>
                 <div className="voyage-share-footer-copy">
                   <strong className="voyage-share-footer-brand">温州 Token Rank榜</strong>
-                  <span className="voyage-share-footer-cta">扫码查看公开航程与实时榜单</span>
+                  <span className="voyage-share-footer-cta">扫码或复制下方链接查看榜单</span>
+                  <button
+                    type="button"
+                    className="voyage-share-url-pill"
+                    onClick={() => void copyLink()}
+                    title="点击复制链接"
+                  >
+                    <span>{displayUrl}</span>
+                    <em>{linkCopied ? '已复制' : '点击复制'}</em>
+                  </button>
                 </div>
               </div>
             </footer>
