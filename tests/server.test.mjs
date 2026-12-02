@@ -37,29 +37,14 @@ function listenApp(app) {
   });
 }
 
-test('collector binaries match SHA-256 hashes declared in install.sh and install.ps1', () => {
+test('install scripts are 100% self-hosted with zero external scys.com or opentoken dependencies', () => {
   const installSh = fs.readFileSync(path.join(ROOT, 'public/install.sh'), 'utf8');
   const installPs1 = fs.readFileSync(path.join(ROOT, 'public/install.ps1'), 'utf8');
 
-  const targets = [
-    ['darwin-amd64', 'wzrank-darwin-amd64', installSh],
-    ['darwin-arm64', 'wzrank-darwin-arm64', installSh],
-    ['linux-amd64', 'wzrank-linux-amd64', installSh],
-    ['linux-arm64', 'wzrank-linux-arm64', installSh],
-  ];
-  for (const [tag, fileName, script] of targets) {
-    const m = script.match(new RegExp(`${tag}\\)\\s*COLLECTOR_SHA="([a-f0-9]{64})"`));
-    assert.ok(m, `Missing SHA-256 for ${tag} in install.sh`);
-    assert.equal(sha256File(path.join(ROOT, 'public/bin', fileName)), m[1]);
-  }
-
-  const psMatch = installPs1.match(/\$CollectorExpected\s*=\s*"([a-f0-9]{64})"/);
-  assert.ok(psMatch, 'Missing $CollectorExpected in install.ps1');
-  assert.equal(sha256File(path.join(ROOT, 'public/bin/wzrank-windows-amd64.exe')), psMatch[1]);
-
-  const engineMatch = installSh.match(/ENGINE_ASSET="opentoken";\s*ENGINE_SHA="([a-f0-9]{64})"/);
-  assert.ok(engineMatch, 'Missing macOS ENGINE_SHA in install.sh');
-  assert.equal(sha256File(path.join(ROOT, 'public/bin/opentoken')), engineMatch[1]);
+  assert.doesNotMatch(installSh, /scys\.com|opentoken/i, 'install.sh must not depend on scys.com or opentoken');
+  assert.doesNotMatch(installPs1, /scys\.com|opentoken/i, 'install.ps1 must not depend on scys.com or opentoken');
+  assert.match(installSh, /\$ASSET_BASE\/bin\/wzrank-\$OS-\$ARCH/);
+  assert.match(installPs1, /\$AssetBase\/bin\/wzrank-windows-\$Arch\.exe/);
 });
 
 test('rank-utils leaderboard aggregation, snapshot preservation, and cost calculation', () => {

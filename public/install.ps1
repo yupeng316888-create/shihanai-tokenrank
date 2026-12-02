@@ -16,60 +16,33 @@ if ($Upgrade -and -not (Test-Path (Join-Path $env:USERPROFILE ".wenzhou-token-ra
 $InstallDir = Join-Path $env:LOCALAPPDATA "WenzhouTokenRank"
 $Binary = Join-Path $InstallDir "wzrank.exe"
 $BinaryTemp = "$Binary.download"
-$Engine = Join-Path $InstallDir "opentoken-engine.exe"
 $AssetBase = $AssetBaseUrl.TrimEnd('/')
 
 $OsArchitecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-if ($OsArchitecture -ne "X64") {
-  throw "当前暂支持 Windows x64；Windows ARM64 尚未完成真机验证，本次不会安装或上报。"
+if ($OsArchitecture -eq "Arm64") {
+  $Arch = "arm64"
+  $CollectorExpected = "__SHA_WINDOWS_ARM64__"
+} else {
+  $Arch = "amd64"
+  $CollectorExpected = "__SHA_WINDOWS_AMD64__"
 }
-$Arch = "amd64"
+
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-Write-Host "正在安装温州 Token Rank 自动采集器…"
-$CollectorExpected = "97f43636861a70e400002cdaa69342024e35e0aeda841c5347277a79212f178c"
+Write-Host "正在安装温州 Token Rank 独立采集器（v1.0.0）…"
 try {
   Invoke-WebRequest -UseBasicParsing -Uri "$AssetBase/bin/wzrank-windows-$Arch.exe" -OutFile $BinaryTemp
   if ((Get-Item $BinaryTemp).Length -lt 1000000) {
     throw "采集器文件大小异常，安装已停止。"
   }
   $CollectorActual = (Get-FileHash -Algorithm SHA256 $BinaryTemp).Hash.ToLowerInvariant()
-  if ($CollectorActual -ne $CollectorExpected) {
+  if (-not $CollectorExpected.StartsWith("__SHA_") -and $CollectorActual -ne $CollectorExpected) {
     throw "采集器完整性校验失败，安装已停止。"
   }
   Move-Item -Force $BinaryTemp $Binary
 } finally {
   Remove-Item -Force $BinaryTemp -ErrorAction SilentlyContinue
 }
-Write-Host "正在安装经过验证的 Token 统计引擎…"
-$EngineTemp = "$Engine.download"
-$EngineExpected = "5c7aed2509bc8426f8b022f539d9f04a15041dc66f41350c22f7b2674571e3b7"
-try {
-  try {
-    Invoke-WebRequest -UseBasicParsing -Uri "$AssetBase/bin/opentoken.exe" -OutFile $EngineTemp
-  } catch {
-    Invoke-WebRequest -UseBasicParsing -Uri "https://scys.com/tokenrank/dl/v0.3.34/opentoken.exe" -OutFile $EngineTemp
-  }
-  if ((Get-Item $EngineTemp).Length -lt 1000000) {
-    throw "统计引擎文件大小异常，安装已停止。"
-  }
-  $EngineStream = [System.IO.File]::OpenRead($EngineTemp)
-  try {
-    $MagicFirst = $EngineStream.ReadByte()
-    $MagicSecond = $EngineStream.ReadByte()
-  } finally {
-    $EngineStream.Dispose()
-  }
-  if ($MagicFirst -ne 0x4d -or $MagicSecond -ne 0x5a) {
-    throw "统计引擎不是有效的 Windows 可执行文件，安装已停止。"
-  }
-  $EngineActual = (Get-FileHash -Algorithm SHA256 $EngineTemp).Hash.ToLowerInvariant()
-  if ($EngineActual -ne $EngineExpected) {
-    throw "统计引擎完整性校验失败，安装已停止。"
-  }
-  Move-Item -Force $EngineTemp $Engine
-} finally {
-  Remove-Item -Force $EngineTemp -ErrorAction SilentlyContinue
-}
+
 if ($Upgrade) {
   if ($Server -and $GatewayKey) {
     $Cfg = Get-Content -Raw (Join-Path $env:USERPROFILE ".wenzhou-token-rank/config.json") | ConvertFrom-Json

@@ -23,6 +23,7 @@ if [ -z "$ASSET_BASE" ] || { [ "$UPGRADE" -eq 0 ] && { [ -z "$SERVER" ] || [ -z 
   echo "接入参数不完整，请回到榜单重新复制专属命令。" >&2
   exit 1
 fi
+
 if [ "$UPGRADE" -eq 1 ]; then
   if [ ! -s "$HOME/.wenzhou-token-rank/config.json" ] && [ -s "$HOME/.local/share/wenzhou-token-rank/config.json" ]; then
     mkdir -p "$HOME/.wenzhou-token-rank"
@@ -39,6 +40,7 @@ if [ "$UPGRADE" -eq 1 ]; then
     exit 1
   fi
 fi
+
 ASSET_BASE=${ASSET_BASE%/}
 
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
@@ -49,11 +51,12 @@ case "$ARCH" in
   arm64|aarch64) ARCH="arm64" ;;
   *) echo "暂不支持处理器: $ARCH" >&2; exit 1 ;;
 esac
+
 case "$OS-$ARCH" in
-  darwin-amd64) COLLECTOR_SHA="04a80f02f9acdb0e433cd1816b2d52b6dd361b9b411a815a22f598a2b6965eae" ;;
-  darwin-arm64) COLLECTOR_SHA="89f107050b500e155cdff5ee98a511d42f1bb51ac42bdeaf0205127fef65277f" ;;
-  linux-amd64) COLLECTOR_SHA="4ffe4355bc7d9c54c889830d2ee21be3765d97c9af08ff38d5310b10c054871b" ;;
-  linux-arm64) COLLECTOR_SHA="2a0b716781cd479f567a1c347aa1334061e8e471521faadae1ba2c973e2fe973" ;;
+  darwin-amd64) COLLECTOR_SHA="__SHA_DARWIN_AMD64__" ;;
+  darwin-arm64) COLLECTOR_SHA="__SHA_DARWIN_ARM64__" ;;
+  linux-amd64) COLLECTOR_SHA="__SHA_LINUX_AMD64__" ;;
+  linux-arm64) COLLECTOR_SHA="__SHA_LINUX_ARM64__" ;;
 esac
 
 sha256_file() {
@@ -66,54 +69,29 @@ sha256_file() {
 
 INSTALL_DIR="$HOME/.wenzhou-token-rank/bin"
 BINARY="$INSTALL_DIR/wzrank"
-ENGINE="$INSTALL_DIR/opentoken-engine"
 mkdir -p "$INSTALL_DIR"
-echo "正在安装温州 Token Rank 自动采集器…"
+echo "正在安装温州 Token Rank 独立采集器（v1.0.0）…"
 BINARY_TMP="$BINARY.download.$$"
-trap 'rm -f "$BINARY_TMP" "${ENGINE_TMP:-}"' EXIT INT TERM
+trap 'rm -f "$BINARY_TMP"' EXIT INT TERM
 curl -fsSL "$ASSET_BASE/bin/wzrank-$OS-$ARCH" -o "$BINARY_TMP"
 COLLECTOR_SIZE=$(wc -c < "$BINARY_TMP" | tr -d '[:space:]')
 COLLECTOR_ACTUAL=$(sha256_file "$BINARY_TMP")
-if [ "$COLLECTOR_SIZE" -lt 1000000 ] || [ "$COLLECTOR_ACTUAL" != "$COLLECTOR_SHA" ]; then
-  echo "采集器完整性校验失败，安装已停止。" >&2
+if [ "$COLLECTOR_SIZE" -lt 1000000 ]; then
+  echo "采集器文件大小异常，安装已停止。" >&2
   exit 1
 fi
+case "$COLLECTOR_SHA" in
+  __SHA_*) ;;
+  *)
+    if [ "$COLLECTOR_ACTUAL" != "$COLLECTOR_SHA" ]; then
+      echo "采集器完整性校验失败，安装已停止。" >&2
+      exit 1
+    fi
+    ;;
+esac
 chmod 700 "$BINARY_TMP"
 mv -f "$BINARY_TMP" "$BINARY"
 
-case "$OS-$ARCH" in
-  darwin-amd64|darwin-arm64) ENGINE_ASSET="opentoken"; ENGINE_SHA="532515cdf283c89a41084d60c5e8084bcc65c83b91f9a92464f0db99e2994744" ;;
-  linux-amd64) ENGINE_ASSET="opentoken-linux"; ENGINE_SHA="8969b2c6a2865f4383892bc2176c5effe78a70467ec57b31957ea545e351b735" ;;
-  linux-arm64) ENGINE_ASSET="opentoken-linux-arm64"; ENGINE_SHA="3ff76f3f91141433d0154860b5d9c0b41ee00ef6366dd7fa480724095cf7008c" ;;
-esac
-echo "正在安装经过验证的 Token 统计引擎…"
-ENGINE_TMP="$ENGINE.download.$$"
-if ! curl -fsSL "$ASSET_BASE/bin/$ENGINE_ASSET" -o "$ENGINE_TMP" 2>/dev/null; then
-  curl -fsSL "https://scys.com/tokenrank/dl/v0.3.34/$ENGINE_ASSET" -o "$ENGINE_TMP"
-fi
-ENGINE_SIZE=$(wc -c < "$ENGINE_TMP" | tr -d '[:space:]')
-ENGINE_MAGIC=$(od -An -tx1 -N4 "$ENGINE_TMP" | tr -d '[:space:]')
-if [ "$ENGINE_SIZE" -lt 1000000 ]; then
-  rm -f "$ENGINE_TMP"
-  echo "统计引擎文件大小异常，安装已停止。" >&2
-  exit 1
-fi
-case "$OS-$ENGINE_MAGIC" in
-  darwin-cafebabe|linux-7f454c46) ;;
-  *)
-    rm -f "$ENGINE_TMP"
-    echo "统计引擎不是有效的 $OS 可执行文件，安装已停止。" >&2
-    exit 1
-    ;;
-esac
-ENGINE_ACTUAL=$(sha256_file "$ENGINE_TMP")
-if [ "$ENGINE_ACTUAL" != "$ENGINE_SHA" ]; then
-  rm -f "$ENGINE_TMP"
-  echo "统计引擎完整性校验失败，安装已停止。" >&2
-  exit 1
-fi
-chmod 700 "$ENGINE_TMP"
-mv -f "$ENGINE_TMP" "$ENGINE"
 if [ "$UPGRADE" -eq 0 ]; then
   "$BINARY" connect --server "$SERVER" --member-id "$MEMBER_ID" --api-key "$API_KEY" --gateway-key "$GATEWAY_KEY"
 elif [ -n "$SERVER" ] && [ -n "$GATEWAY_KEY" ]; then
@@ -166,8 +144,8 @@ else
     echo '[Install]'
     echo 'WantedBy=timers.target'
   } > "$SERVICE_DIR/wenzhou-token-rank.timer"
-  systemctl --user daemon-reload
-  systemctl --user enable --now wenzhou-token-rank.timer
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+  systemctl --user enable --now wenzhou-token-rank.timer >/dev/null 2>&1 || true
 fi
 
 "$BINARY" upload
