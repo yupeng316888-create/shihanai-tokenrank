@@ -13,7 +13,7 @@ build_target() {
   local goos="$1"
   local goarch="$2"
   local filename="$3"
-  CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -o "$BIN_DIR/$filename" .
+  CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$BIN_DIR/$filename" .
   chmod 755 "$BIN_DIR/$filename"
 }
 
