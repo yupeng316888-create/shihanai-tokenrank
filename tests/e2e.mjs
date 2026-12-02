@@ -81,8 +81,9 @@ async function run() {
     assert.ok(await page.locator('.voyage-share-qr').isVisible());
     await page.getByRole('button', { name: '关闭弹窗' }).click();
 
-    // Open Recovery modal and verify upgrade command uses shihanai.com/tokenrank
-    await page.getByRole('button', { name: /恢复历史/ }).click();
+    // Verify hero is clean (no permanent migration link) and footer holds the backup Recovery entry
+    assert.equal(await page.locator('.hero').getByText(/旧站迁移/).count(), 0, 'Hero should not show permanent migration link');
+    await page.locator('.footer').getByRole('button', { name: '恢复历史', exact: true }).click();
     await page.locator('.command-box code', { hasText: 'curl -fsSL' }).waitFor();
     const recoveryCmd = await page.locator('.command-box code').textContent();
     assert.match(recoveryCmd, /https:\/\/www\.shihanai\.com\/tokenrank\/install\.sh/);

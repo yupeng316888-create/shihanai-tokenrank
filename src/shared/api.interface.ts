@@ -181,11 +181,13 @@ export interface VerifiedMemberResponse {
   displayName: string;
   manifesto: string;
   recommendedCollectorVersion: string;
+  needsMigration?: boolean;
   devices: Array<{
     id: string;
     clientVersion: string;
     upgradeStatus: CollectorUpgradeStatus;
     lastSeenAt: string | null;
+    syncedHere?: boolean;
     totalTokens: number;
     directTokens: number;
   }>;

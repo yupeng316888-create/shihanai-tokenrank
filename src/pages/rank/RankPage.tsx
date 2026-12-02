@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { getLeaderboard, getRankApiErrorMessage } from '@/api/rank';
+import { getLeaderboard, getRankApiErrorMessage, verifyMemberIdentity } from '@/api/rank';
 import { SiteFooter, SiteTopbar } from '@/components/SiteChrome';
 import { ConnectModal, JoinModal, RecoveryModal, RulesModal } from './RankDialogs';
 import type { RankIdentity, RankModal } from './RankDialogs';
@@ -147,6 +147,7 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
   const [loadError, setLoadError] = useState('');
   const [retryVersion, setRetryVersion] = useState(0);
   const [modal, setModal] = useState<RankModal>(null);
+  const [recoverAttempt, setRecoverAttempt] = useState<number | undefined>(undefined);
   const [notice, setNotice] = useState('');
   const [manualShareUrl, setManualShareUrl] = useState('');
   const [shareOpen, setShareOpen] = useState(false);
@@ -242,11 +243,73 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
     document.getElementById('ranking')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const joined = (value: RankIdentity, mode: 'created' | 'imported' = 'created') => {
+  const maybeAutoPromptMigration = (memberId: string): boolean => {
+    try {
+      const key = `wzrank-migration-prompt:${memberId}`;
+      const count = Number(window.localStorage.getItem(key) || '0');
+      if (!Number.isFinite(count) || count >= 3) return false;
+      const next = count + 1;
+      window.localStorage.setItem(key, String(next));
+      setRecoverAttempt(next);
+      setModal('recover');
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    if (!identity) return;
+    const checkedKey = `wzrank-migration-checked:${identity.memberId}`;
+    try {
+      if (window.sessionStorage.getItem(checkedKey)) return;
+    } catch {
+      return;
+    }
+    let cancelled = false;
+    verifyMemberIdentity(identity.memberId, identity.apiKey)
+      .then((res) => {
+        if (cancelled) return;
+        try {
+          window.sessionStorage.setItem(checkedKey, '1');
+        } catch {
+          // ignore storage errors
+        }
+        if (res.needsMigration) {
+          maybeAutoPromptMigration(identity.memberId);
+        }
+      })
+      .catch(() => {
+        // ignore network/auth error on background check
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [identity]);
+
+  const joined = (
+    value: RankIdentity,
+    mode: 'created' | 'imported' = 'created',
+    needsMigration = false,
+  ) => {
     writeRankIdentity(value);
     onIdentityChange(value);
+    if (mode === 'imported') {
+      try {
+        window.sessionStorage.setItem(`wzrank-migration-checked:${value.memberId}`, '1');
+      } catch {
+        // ignore
+      }
+      if (needsMigration && maybeAutoPromptMigration(value.memberId)) {
+        setNotice(`欢迎回来，${value.displayName}！请按提示将采集器切换到新站`);
+        return;
+      }
+      setModal(null);
+      setNotice(`欢迎回来，${value.displayName}`);
+      return;
+    }
     setModal('connect');
-    setNotice(mode === 'imported' ? `欢迎回来，${value.displayName}` : '身份创建成功，接下来只需运行一次接入命令');
+    setNotice('身份创建成功，接下来只需运行一次接入命令');
   };
 
   const handleLogout = () => {
@@ -291,11 +354,6 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
               分享榜单 <span aria-hidden="true">↗</span>
             </button>
           </div>
-          <p>
-            <button className="text-button" type="button" onClick={() => setModal('recover')}>
-              用量缺失或从旧站迁移？点此恢复历史 →
-            </button>
-          </p>
           <div className="trust-row">
             <span>✓ 每 30 分钟自动同步</span>
             <span>✓ 不读取代码与对话</span>
@@ -443,13 +501,27 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
         </div>
       </section>
 
-      <SiteFooter onOpenRules={() => setModal('rules')} />
+      <SiteFooter
+        onOpenRules={() => setModal('rules')}
+        onOpenRecover={() => {
+          setRecoverAttempt(undefined);
+          setModal('recover');
+        }}
+      />
 
       {modal === 'join' && <JoinModal onClose={() => setModal(null)} onJoined={joined} />}
       {modal === 'connect' && identity && (
         <ConnectModal identity={identity} onClose={() => setModal(null)} onLogout={handleLogout} />
       )}
-      {modal === 'recover' && <RecoveryModal onClose={() => setModal(null)} />}
+      {modal === 'recover' && (
+        <RecoveryModal
+          promptAttempt={recoverAttempt}
+          onClose={() => {
+            setRecoverAttempt(undefined);
+            setModal(null);
+          }}
+        />
+      )}
       {modal === 'rules' && <RulesModal onClose={() => setModal(null)} />}
       {shareOpen && (
         <ShareCardDialog

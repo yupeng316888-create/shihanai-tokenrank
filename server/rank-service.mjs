@@ -204,19 +204,23 @@ export function createRankService(db) {
         throw httpError(401, '身份凭证无效，请导入原账户身份');
       }
       const devices = db
-        .prepare(`SELECT device_key AS id, client_version AS clientVersion, last_seen_at AS lastSeenAt FROM collector_device WHERE member_id = ?`)
+        .prepare(`SELECT device_key AS id, client_version AS clientVersion, last_seen_at AS lastSeenAt, synced_here AS syncedHere FROM collector_device WHERE member_id = ?`)
         .all(memberId);
       const usage = db
         .prepare(`SELECT device_id AS deviceId, total_tokens AS totalTokens, direct_tokens AS directTokens FROM member_usage_day WHERE member_id = ?`)
         .all(memberId);
+      const needsMigration = devices.length > 0 && devices.every((device) => !device.syncedHere);
       return {
         memberId: member.id,
         displayName: member.displayName,
         manifesto: member.manifesto,
         recommendedCollectorVersion: RECOMMENDED_COLLECTOR_VERSION,
+        needsMigration,
         devices: devices.map((device) => ({
-          ...device,
+          id: device.id,
+          clientVersion: device.clientVersion,
           lastSeenAt: device.lastSeenAt ? new Date(device.lastSeenAt).toISOString() : null,
+          syncedHere: Boolean(device.syncedHere),
           upgradeStatus: collectorUpgradeStatus(device.clientVersion),
           totalTokens: usage.filter((d) => d.deviceId === device.id).reduce((sum, d) => sum + d.totalTokens, 0),
           directTokens: usage.filter((d) => d.deviceId === device.id).reduce((sum, d) => sum + d.directTokens, 0),
@@ -373,8 +377,8 @@ export function createRankService(db) {
         db.prepare(`
           INSERT OR IGNORE INTO collector_device (
             device_key, member_id, client_version, last_snapshot_seq, last_snapshot_id,
-            last_seen_at, active, created_at, updated_at
-          ) VALUES (?, ?, ?, 0, NULL, ?, 1, ?, ?)
+            last_seen_at, active, synced_here, created_at, updated_at
+          ) VALUES (?, ?, ?, 0, NULL, ?, 1, 1, ?, ?)
         `).run(payload.deviceId, payload.memberId, payload.clientVersion, syncedAt, syncedAt, syncedAt);
 
         const device = stmtLoadDevice.get(payload.deviceId, payload.memberId);
@@ -392,6 +396,11 @@ export function createRankService(db) {
           if (snapshotId !== device.lastSnapshotId) {
             return { ok: true, accepted: 0, syncedAt, stale: true };
           }
+          db.prepare(`
+            UPDATE collector_device
+            SET synced_here = 1, last_seen_at = ?, updated_at = ?
+            WHERE device_key = ? AND member_id = ?
+          `).run(syncedAt, syncedAt, payload.deviceId, payload.memberId);
           cleanupOldSnapshots(payload.memberId, payload.deviceId, snapshotSeq);
           syncDeviceUsageDays(payload.memberId, payload.deviceId, snapshotSeq, snapshotId, payload.windowStart, syncedAt, nowMs);
           return { ok: true, accepted: payload.rows.length, syncedAt };
@@ -436,7 +445,7 @@ export function createRankService(db) {
         const updated = db.prepare(`
           UPDATE collector_device
           SET client_version = ?, last_snapshot_seq = ?, last_snapshot_id = ?,
-              last_seen_at = ?, active = 1, updated_at = ?
+              last_seen_at = ?, active = 1, synced_here = 1, updated_at = ?
           WHERE device_key = ? AND member_id = ? AND last_snapshot_seq = ?
         `).run(
           payload.clientVersion,

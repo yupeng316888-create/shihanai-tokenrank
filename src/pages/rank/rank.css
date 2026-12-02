@@ -541,6 +541,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .footer-brand-link:hover {
   color: var(--red);
 }
+.footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.migration-prompt-badge {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border-left: 3px solid var(--red);
+  background: rgba(225, 77, 42, .06);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.6;
+}
 .platform-support {
   margin: 10px 0 14px;
   padding: 12px 14px;

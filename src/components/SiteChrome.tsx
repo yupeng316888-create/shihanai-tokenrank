@@ -61,9 +61,10 @@ export const SiteTopbar: React.FC<SiteTopbarProps> = ({
 
 interface SiteFooterProps {
   onOpenRules: () => void;
+  onOpenRecover?: () => void;
 }
 
-export const SiteFooter: React.FC<SiteFooterProps> = ({ onOpenRules }) => (
+export const SiteFooter: React.FC<SiteFooterProps> = ({ onOpenRules, onOpenRecover }) => (
   <footer className="footer wrap">
     <div className="brand-lockup small">
       <span className="seal">瓯</span>
@@ -78,8 +79,15 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({ onOpenRules }) => (
         由视瀚AI 维护 · shihanai.com
       </a>
     </p>
-    <button type="button" onClick={onOpenRules}>
-      统计规则与隐私说明
-    </button>
+    <div className="footer-actions">
+      {onOpenRecover && (
+        <button type="button" onClick={onOpenRecover}>
+          恢复历史
+        </button>
+      )}
+      <button type="button" onClick={onOpenRules}>
+        统计规则与隐私说明
+      </button>
+    </div>
   </footer>
 );

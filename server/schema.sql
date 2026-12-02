@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS collector_device (
   last_snapshot_id TEXT,
   last_seen_at TEXT NOT NULL,
   active INTEGER NOT NULL DEFAULT 1,
+  synced_here INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

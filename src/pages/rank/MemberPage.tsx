@@ -264,10 +264,19 @@ export const MemberPage: React.FC<MemberPageProps> = ({ identity, onIdentityChan
     setData((current) => (current ? { ...current, progress } : current));
   };
 
-  const joined = (value: RankIdentity, mode: 'created' | 'imported' = 'created') => {
+  const joined = (
+    value: RankIdentity,
+    mode: 'created' | 'imported' = 'created',
+    needsMigration = false,
+  ) => {
     writeRankIdentity(value);
     onIdentityChange(value);
-    setModal('connect');
+    if (mode === 'imported' && needsMigration) {
+      setModal('recover');
+      setNotice(`欢迎回来，${value.displayName}！请按提示将采集器切换到新站`);
+      return;
+    }
+    setModal(mode === 'imported' ? null : 'connect');
     setNotice(mode === 'imported' ? `欢迎回来，${value.displayName}` : '身份创建成功');
   };
 
@@ -384,7 +393,10 @@ export const MemberPage: React.FC<MemberPageProps> = ({ identity, onIdentityChan
         </>
       )}
 
-      <SiteFooter onOpenRules={() => setModal('rules')} />
+      <SiteFooter
+        onOpenRules={() => setModal('rules')}
+        onOpenRecover={() => setModal('recover')}
+      />
 
       {modal === 'join' && <JoinModal onClose={() => setModal(null)} onJoined={joined} />}
       {modal === 'connect' && identity && (

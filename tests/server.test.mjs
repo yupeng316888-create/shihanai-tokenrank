@@ -284,6 +284,64 @@ test('full HTTP API lifecycle: members, collect, stats, goals, and community', a
       body: JSON.stringify({ apiKey: alice.apiKey }),
     }).then((r) => r.json());
     assert.equal(verified.devices[0].id, 'dev-alice-mac');
+    assert.equal(verified.devices[0].syncedHere, true);
+    assert.equal(verified.needsMigration, false);
+
+    // Verify needsMigration lifecycle for returning legacy users
+    const bobVerifyNew = await fetch(`${baseUrl}/openapi/members/${bob.memberId}/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey: bob.apiKey }),
+    }).then((r) => r.json());
+    assert.equal(bobVerifyNew.needsMigration, false);
+
+    db.prepare(`
+      INSERT INTO collector_device (
+        device_key, member_id, client_version, last_snapshot_seq, last_snapshot_id,
+        last_seen_at, active, synced_here, created_at, updated_at
+      ) VALUES (?, ?, '0.5.0', 1, 'legacy-snap', '2026-11-30T00:00:00.000Z', 1, 0, '2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00.000Z')
+    `).run('dev-bob-legacy', bob.memberId);
+
+    const bobVerifyLegacy = await fetch(`${baseUrl}/openapi/members/${bob.memberId}/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey: bob.apiKey }),
+    }).then((r) => r.json());
+    assert.equal(bobVerifyLegacy.needsMigration, true);
+    assert.equal(bobVerifyLegacy.devices[0].syncedHere, false);
+
+    await fetch(`${baseUrl}/openapi/collect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        memberId: bob.memberId,
+        apiKey: bob.apiKey,
+        deviceId: 'dev-bob-legacy',
+        clientVersion: '0.6.1',
+        windowStart: today,
+        snapshotSeq: 2,
+        snapshotId: 'migrated-snap',
+        rows: [
+          {
+            date: today,
+            tool: 'Codex',
+            model: 'GPT-5',
+            inputTokens: 1000,
+            outputTokens: 500,
+            cacheReadTokens: 0,
+            cacheWriteTokens: 0,
+          },
+        ],
+      }),
+    });
+
+    const bobVerifyAfterSync = await fetch(`${baseUrl}/openapi/members/${bob.memberId}/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey: bob.apiKey }),
+    }).then((r) => r.json());
+    assert.equal(bobVerifyAfterSync.needsMigration, false);
+    assert.equal(bobVerifyAfterSync.devices[0].syncedHere, true);
 
     // 5. Community flow: create post (idempotent), search, comment, hide, restore, cross-user check
     const postReqId = randomUUID();

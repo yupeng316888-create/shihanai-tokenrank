@@ -108,7 +108,7 @@ function useSetupConfig(): { setup: SetupInfo | null; loading: boolean; error: s
 
 interface JoinModalProps {
   onClose: () => void;
-  onJoined: (identity: RankIdentity, mode?: 'created' | 'imported') => void;
+  onJoined: (identity: RankIdentity, mode?: 'created' | 'imported', needsMigration?: boolean) => void;
 }
 
 export const JoinModal: React.FC<JoinModalProps> = ({ onClose, onJoined }) => {
@@ -175,6 +175,7 @@ export const JoinModal: React.FC<JoinModalProps> = ({ onClose, onJoined }) => {
           apiKey: parsed.apiKey.trim(),
         },
         'imported',
+        Boolean(verified.needsMigration),
       );
     } catch (caught) {
       setError(getRankApiErrorMessage(caught, '身份验证失败，请检查备份内容'));
@@ -509,7 +510,10 @@ export const RulesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   </ModalShell>
 );
 
-export const RecoveryModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+export const RecoveryModal: React.FC<{ onClose: () => void; promptAttempt?: number }> = ({
+  onClose,
+  promptAttempt,
+}) => {
   const [system, setSystem] = useState<'mac' | 'windows'>('mac');
   const [message, setMessage] = useState('');
   const { setup, loading, error } = useSetupConfig();
@@ -553,6 +557,11 @@ export const RecoveryModal: React.FC<{ onClose: () => void }> = ({ onClose }) =>
       onClose={onClose}
       description="在每台已接入过的电脑上运行一次。自动保留原账户与私钥，将上报目标升级到 shihanai.com/tokenrank，并立即补传本机保留的全部历史。"
     >
+      {promptAttempt && (
+        <p className="migration-prompt-badge" role="status">
+          检测到你的电脑采集器还未切换到新站（第 {promptAttempt} / 3 次提醒 · 完成同步后不再提示）。
+        </p>
+      )}
       <div className="system-tabs" aria-label="恢复历史的电脑系统">
         <button type="button" className={system === 'mac' ? 'active' : ''} onClick={() => setSystem('mac')}>
           macOS / Linux

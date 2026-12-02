@@ -32,6 +32,16 @@ export function openDatabase(dbPath) {
   raw.exec('PRAGMA busy_timeout = 5000;');
   raw.exec(SCHEMA_SQL);
 
+  // Idempotent migration: track whether a device has synced directly to this server
+  const deviceCols = raw.prepare('PRAGMA table_info(collector_device)').all();
+  if (!deviceCols.some((col) => col.name === 'synced_here')) {
+    raw.exec('ALTER TABLE collector_device ADD COLUMN synced_here INTEGER NOT NULL DEFAULT 0;');
+    // Devices seen after initial shihanai.com/tokenrank go-live (2026-12-02T02:14:00Z) are already synced here
+    raw.exec(
+      "UPDATE collector_device SET synced_here = 1 WHERE last_seen_at >= '2026-12-02T02:14:00.000Z';",
+    );
+  }
+
   return {
     raw,
     path: target,

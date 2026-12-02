@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, MessageCircle, Plus } from 'lucide-react';
 import { communityApi, getRankApiErrorMessage } from '@/api/rank';
 import { SiteFooter, SiteTopbar } from '@/components/SiteChrome';
-import { ConnectModal, JoinModal, RulesModal, type RankIdentity, type RankModal } from '@/pages/rank/RankDialogs';
+import { ConnectModal, JoinModal, RecoveryModal, RulesModal, type RankIdentity, type RankModal } from '@/pages/rank/RankDialogs';
 import { clearRankIdentity, writeRankIdentity } from '@/pages/rank/rank-identity';
 import type { CommunityComment, CommunityPost } from '@shared/api.interface';
 
@@ -58,10 +58,14 @@ const CommunityShell: React.FC<
     children: React.ReactNode;
   }
 > = ({ identity, onIdentityChange, notice, onNoticeEnd, modal, setModal, children }) => {
-  const joined = (value: RankIdentity) => {
+  const joined = (
+    value: RankIdentity,
+    mode: 'created' | 'imported' = 'created',
+    needsMigration = false,
+  ) => {
     writeRankIdentity(value);
     onIdentityChange(value);
-    setModal(null);
+    setModal(mode === 'imported' && needsMigration ? 'recover' : null);
   };
 
   return (
@@ -73,7 +77,10 @@ const CommunityShell: React.FC<
         onOpenRules={() => setModal('rules')}
       />
       {children}
-      <SiteFooter onOpenRules={() => setModal('rules')} />
+      <SiteFooter
+        onOpenRules={() => setModal('rules')}
+        onOpenRecover={() => setModal('recover')}
+      />
       {modal === 'join' && <JoinModal onClose={() => setModal(null)} onJoined={joined} />}
       {modal === 'connect' && identity && (
         <ConnectModal
@@ -85,6 +92,7 @@ const CommunityShell: React.FC<
           }}
         />
       )}
+      {modal === 'recover' && <RecoveryModal onClose={() => setModal(null)} />}
       {modal === 'rules' && <RulesModal onClose={() => setModal(null)} />}
       {notice && <div className="toast" role="status" onAnimationEnd={onNoticeEnd}>{notice}</div>}
     </main>
