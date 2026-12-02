@@ -56,6 +56,10 @@ test('collector binaries match SHA-256 hashes declared in install.sh and install
   const psMatch = installPs1.match(/\$CollectorExpected\s*=\s*"([a-f0-9]{64})"/);
   assert.ok(psMatch, 'Missing $CollectorExpected in install.ps1');
   assert.equal(sha256File(path.join(ROOT, 'public/bin/wzrank-windows-amd64.exe')), psMatch[1]);
+
+  const engineMatch = installSh.match(/ENGINE_ASSET="opentoken";\s*ENGINE_SHA="([a-f0-9]{64})"/);
+  assert.ok(engineMatch, 'Missing macOS ENGINE_SHA in install.sh');
+  assert.equal(sha256File(path.join(ROOT, 'public/bin/opentoken')), engineMatch[1]);
 });
 
 test('rank-utils leaderboard aggregation, snapshot preservation, and cost calculation', () => {

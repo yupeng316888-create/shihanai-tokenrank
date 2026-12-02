@@ -88,7 +88,9 @@ case "$OS-$ARCH" in
 esac
 echo "正在安装经过验证的 Token 统计引擎…"
 ENGINE_TMP="$ENGINE.download.$$"
-curl -fsSL "https://scys.com/tokenrank/dl/v0.3.34/$ENGINE_ASSET" -o "$ENGINE_TMP"
+if ! curl -fsSL "$ASSET_BASE/bin/$ENGINE_ASSET" -o "$ENGINE_TMP" 2>/dev/null; then
+  curl -fsSL "https://scys.com/tokenrank/dl/v0.3.34/$ENGINE_ASSET" -o "$ENGINE_TMP"
+fi
 ENGINE_SIZE=$(wc -c < "$ENGINE_TMP" | tr -d '[:space:]')
 ENGINE_MAGIC=$(od -An -tx1 -N4 "$ENGINE_TMP" | tr -d '[:space:]')
 if [ "$ENGINE_SIZE" -lt 1000000 ]; then

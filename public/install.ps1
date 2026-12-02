@@ -44,7 +44,11 @@ Write-Host "正在安装经过验证的 Token 统计引擎…"
 $EngineTemp = "$Engine.download"
 $EngineExpected = "5c7aed2509bc8426f8b022f539d9f04a15041dc66f41350c22f7b2674571e3b7"
 try {
-  Invoke-WebRequest -UseBasicParsing -Uri "https://scys.com/tokenrank/dl/v0.3.34/opentoken.exe" -OutFile $EngineTemp
+  try {
+    Invoke-WebRequest -UseBasicParsing -Uri "$AssetBase/bin/opentoken.exe" -OutFile $EngineTemp
+  } catch {
+    Invoke-WebRequest -UseBasicParsing -Uri "https://scys.com/tokenrank/dl/v0.3.34/opentoken.exe" -OutFile $EngineTemp
+  }
   if ((Get-Item $EngineTemp).Length -lt 1000000) {
     throw "统计引擎文件大小异常，安装已停止。"
   }
