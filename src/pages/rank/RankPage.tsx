@@ -288,7 +288,7 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
   const share = () => {
     setManualShareUrl('');
     setShareOpen(true);
-    void getLeaderboard({ range: '7d', tool: 'all', metric: 'direct' })
+    void getLeaderboard({ range: '7d', tool: 'all', metric: 'total' })
       .then((payload) => setShareData(payload))
       .catch(() => setShareData(data));
   };
@@ -676,6 +676,7 @@ export const RankPage: React.FC<RankPageProps> = ({ identity, onIdentityChange }
         <ShareCardDialog
           variant="site"
           leaderboard={shareData ?? data ?? undefined}
+          overview={overview}
           publicUrl={buildPublicShareUrl('/?join=1&from=site-share')}
           onClose={() => setShareOpen(false)}
           onNotice={setNotice}

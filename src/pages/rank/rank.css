@@ -648,13 +648,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   z-index: 4;
 }
 .voyage-share-url-pill {
-  margin-top: 8px;
-  display: inline-flex;
+  margin-top: 10px;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  max-width: 100%;
-  padding: 5px 9px;
-  border: 1px solid var(--line);
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid rgba(16, 43, 52, .18);
   background: var(--white);
   color: var(--ink);
   font-size: 11px;
@@ -666,15 +667,130 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
 }
 .voyage-share-url-pill em {
   flex-shrink: 0;
   font-style: normal;
-  font-weight: 650;
+  font-weight: 700;
   color: var(--red);
 }
 .voyage-share-url-pill:hover {
   border-color: var(--red);
+}
+
+/* --- Viral Site Share Poster --- */
+.voyage-share-site-hook {
+  margin: 8px 0 0;
+  font: 700 28px/1.22 "Songti SC", "STSong", serif;
+  letter-spacing: -.03em;
+  color: var(--ink);
+}
+.voyage-share-site-hook em {
+  font-style: normal;
+  color: var(--red);
+}
+.voyage-share-hero-stat {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--ink);
+  color: var(--paper-light);
+  border-left: 4px solid var(--red);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.voyage-share-hero-stat span {
+  display: block;
+  font-size: 9px;
+  color: rgba(250, 247, 240, .68);
+  letter-spacing: .06em;
+}
+.voyage-share-hero-stat strong {
+  display: block;
+  margin-top: 3px;
+  font: 800 24px/1.05 "DIN Alternate", "Songti SC", sans-serif;
+  color: #fff7e8;
+}
+.voyage-share-hero-stat strong small {
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffb8a4;
+}
+.voyage-share-hero-badge {
+  text-align: right;
+}
+.voyage-share-hero-badge b {
+  display: block;
+  font-size: 10px;
+  color: #f3c98b;
+}
+.voyage-share-hero-badge small {
+  display: block;
+  margin-top: 3px;
+  font-size: 8px;
+  color: rgba(250, 247, 240, .62);
+}
+.voyage-share-mini-board {
+  margin-top: 11px;
+  display: grid;
+  gap: 6px;
+}
+.voyage-share-mini-row {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, .72);
+  border: 1px solid rgba(16, 43, 52, .1);
+}
+.voyage-share-mini-rank {
+  font: 800 12px/1 "DIN Alternate", sans-serif;
+  color: var(--ink-soft);
+}
+.voyage-share-mini-rank.rank-1 {
+  color: var(--red);
+}
+.voyage-share-mini-rank.rank-2 {
+  color: var(--jade);
+}
+.voyage-share-mini-rank.rank-3 {
+  color: #b5832d;
+}
+.voyage-share-mini-name {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.voyage-share-mini-name strong {
+  font-size: 12px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.voyage-share-mini-name small {
+  flex-shrink: 0;
+  font-size: 9px;
+  color: var(--ink-soft);
+}
+.voyage-share-mini-score {
+  font: 700 12px/1 "DIN Alternate", sans-serif;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.voyage-share-mini-invite {
+  background: rgba(225, 77, 42, .07);
+  border: 1px dashed rgba(225, 77, 42, .65);
+}
+.voyage-share-mini-invite .voyage-share-mini-rank,
+.voyage-share-mini-cta {
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 700;
 }
 .ouyue-spark-caption {
   display: flex;

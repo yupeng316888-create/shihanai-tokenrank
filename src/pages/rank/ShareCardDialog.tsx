@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { ModalDialog } from '@/components/Modal';
-import type { LeaderboardResponse, MemberStatsResponse } from '@shared/api.interface';
+import type { LeaderboardResponse, MemberStatsResponse, OverviewResponse } from '@shared/api.interface';
 import {
   copyShareUrl,
   formatTokens,
@@ -14,6 +14,7 @@ export interface ShareCardDialogProps {
   variant: 'member' | 'site';
   member?: MemberStatsResponse;
   leaderboard?: LeaderboardResponse;
+  overview?: OverviewResponse | null;
   publicUrl: string;
   onClose: () => void;
   onNotice: (text: string) => void;
@@ -74,6 +75,7 @@ export const ShareCardDialog: React.FC<ShareCardDialogProps> = ({
   variant,
   member,
   leaderboard,
+  overview,
   publicUrl,
   onClose,
   onNotice,
@@ -113,10 +115,12 @@ export const ShareCardDialog: React.FC<ShareCardDialogProps> = ({
       ? `还差 ${formatTokens(Math.max(0, progress.nextSeal.threshold - progress.lifetimeTotalTokens))} 含缓存 Token`
       : '新的里程将在持续开工中出现';
 
-  const shareTitle = variant === 'member' ? `${displayName}的瓯越航程` : '温州 Token Rank榜本周开航令';
+  const shareTitle = variant === 'member' ? `${displayName}的瓯越航程` : '你在温州 AI 圈，能排第几？';
   const shareText = variant === 'member'
     ? `${displayName}的瓯越航程：${progress?.shareHeadline ?? '用真实开工留下 AI 航迹。'}`
-    : '本周开航令：7天留下3个 AI 开工日。';
+    : '温州 Token Rank 榜 · 不比谁懂概念，只看谁真在用 AI 干活，测测你能排第几！';
+  const topThree = useMemo(() => leaderboard?.rows.slice(0, 3) ?? [], [leaderboard]);
+  const cumulativeTokens = overview?.totalCumulativeTokens ?? leaderboard?.total ?? 0;
 
   const capturePoster = async (): Promise<GeneratedPoster | null> => {
     if (poster) return poster;
@@ -284,20 +288,50 @@ export const ShareCardDialog: React.FC<ShareCardDialogProps> = ({
               </div>
             ) : (
               <div className="voyage-share-site-body">
-                <p className="voyage-share-section-label">本周开航令</p>
-                <h3 className="voyage-share-site-challenge">7天留下3个 AI 开工日</h3>
-                <p className="voyage-share-site-copy">不比设备，不问来自哪里。用一次次真实开工，记录人与 AI 一起完成事情的航程。</p>
-                <section className="voyage-share-site-stat">
-                  <span className="voyage-share-site-stat-label">已在航程中</span>
-                  <strong className="voyage-share-site-stat-value">{leaderboard?.participants ?? 0}</strong>
-                  <small className="voyage-share-site-stat-unit">位 AI 实干家</small>
+                <p className="voyage-share-section-label">温州 AI 实战风云榜</p>
+                <h3 className="voyage-share-site-hook">
+                  你在温州 AI 圈，
+                  <br />
+                  能排<em>第几</em>？
+                </h3>
+                <p className="voyage-share-site-copy">不比谁懂概念，只看谁真在用 AI 干活。</p>
+
+                <section className="voyage-share-hero-stat">
+                  <div>
+                    <span>全榜累计已消耗</span>
+                    <strong>
+                      {formatTokens(cumulativeTokens)}
+                      <small> Token</small>
+                    </strong>
+                  </div>
+                  <div className="voyage-share-hero-badge">
+                    <b>近 7 天实战榜</b>
+                    <small>真实用量 · 实时更新</small>
+                  </div>
                 </section>
-                <div className="voyage-share-site-route" aria-hidden="true">
-                  <i className="voyage-share-route-line" />
-                  <i className="voyage-share-route-stop" />
-                  <i className="voyage-share-route-stop" />
-                  <i className="voyage-share-route-stop" />
-                </div>
+
+                <section className="voyage-share-mini-board" aria-label="近 7 天前三名">
+                  {topThree.map((row, index) => (
+                    <div className="voyage-share-mini-row" key={row.memberId}>
+                      <span className={`voyage-share-mini-rank rank-${index + 1}`}>
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <div className="voyage-share-mini-name">
+                        <strong>{row.displayName}</strong>
+                        {row.tools[0]?.name && <small>{row.tools[0].name}</small>}
+                      </div>
+                      <b className="voyage-share-mini-score">{formatTokens(row.totalTokens)}</b>
+                    </div>
+                  ))}
+                  <div className="voyage-share-mini-row voyage-share-mini-invite">
+                    <span className="voyage-share-mini-rank">??</span>
+                    <div className="voyage-share-mini-name">
+                      <strong>你的名字</strong>
+                      <small>虚位以待 · 30 秒自动上榜</small>
+                    </div>
+                    <b className="voyage-share-mini-cta">等你来战 →</b>
+                  </div>
+                </section>
               </div>
             )}
 
@@ -306,8 +340,8 @@ export const ShareCardDialog: React.FC<ShareCardDialogProps> = ({
                 <div
                   className="voyage-share-qr-wrap"
                   style={{
-                    width: SHARE_POSTER_QR_CONFIG.displaySize,
-                    height: SHARE_POSTER_QR_CONFIG.displaySize,
+                    width: 86,
+                    height: 86,
                   }}
                 >
                   <QRCodeCanvas
@@ -321,19 +355,19 @@ export const ShareCardDialog: React.FC<ShareCardDialogProps> = ({
                   />
                 </div>
                 <div className="voyage-share-footer-copy">
-                  <strong className="voyage-share-footer-brand">温州 Token Rank榜</strong>
-                  <span className="voyage-share-footer-cta">扫码或复制下方链接查看榜单</span>
-                  <button
-                    type="button"
-                    className="voyage-share-url-pill"
-                    onClick={() => void copyLink()}
-                    title="点击复制链接"
-                  >
-                    <span>{displayUrl}</span>
-                    <em>{linkCopied ? '已复制' : '点击复制'}</em>
-                  </button>
+                  <strong className="voyage-share-footer-brand">温州 Token Rank 榜</strong>
+                  <span className="voyage-share-footer-cta">微信扫码看实时榜单，或在电脑打开下方网址一键接入</span>
                 </div>
               </div>
+              <button
+                type="button"
+                className="voyage-share-url-pill full"
+                onClick={() => void copyLink()}
+                title="点击复制链接"
+              >
+                <span>{displayUrl}</span>
+                <em>{linkCopied ? '已复制 ✓' : '点击复制'}</em>
+              </button>
             </footer>
           </article>
         )}
