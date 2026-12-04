@@ -1,0 +1,20 @@
+[Unit]
+Description=Import scoped legacy Token Rank usage
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tokenrank
+Group=tokenrank
+Environment=RANK_SYNC_MEMBERS=/etc/tokenrank/legacy-sync-members.json
+Environment=RANK_SYNC_KEY_FILE=/etc/tokenrank/legacy-sync.key
+Environment=TOKENRANK_DB_PATH=/var/lib/shihanai-tokenrank/tokenrank.db
+ExecStart=/usr/bin/python3 /srv/tokenrank/current/scripts/sync-legacy.py
+TimeoutStartSec=4min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/shihanai-tokenrank
+MemoryMax=256M

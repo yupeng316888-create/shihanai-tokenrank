@@ -104,6 +104,16 @@ export function createRankService(db) {
     FROM collector_device WHERE device_key = ? AND member_id = ? LIMIT 1
   `);
 
+  const stmtMemberDevices = db.prepare(`
+    SELECT d.device_key AS id, d.client_version AS clientVersion, d.last_seen_at AS lastSeenAt,
+           d.active, d.synced_here AS syncedHere, EXISTS (
+             SELECT 1 FROM token_report r WHERE r.member_id=d.member_id AND r.device_id=d.device_key
+               AND r.snapshot_seq=d.last_snapshot_seq AND r.snapshot_id=d.last_snapshot_id
+               AND r.source='legacy-sync'
+           ) AS mirrored
+    FROM collector_device d WHERE d.member_id=?
+  `);
+
   const stmtLoadSnapshotRows = db.prepare(`
     SELECT report_date AS reportDate, tool, model,
            input_tokens AS inputTokens, output_tokens AS outputTokens,
@@ -219,13 +229,11 @@ export function createRankService(db) {
       if (!member || member.isDemo || typeof apiKey !== 'string' || apiKey.length > 256 || !secretMatches(apiKey, member.secretHash)) {
         throw httpError(401, '身份凭证无效，请导入原账户身份');
       }
-      const devices = db
-        .prepare(`SELECT device_key AS id, client_version AS clientVersion, last_seen_at AS lastSeenAt, synced_here AS syncedHere FROM collector_device WHERE member_id = ?`)
-        .all(memberId);
+      const devices = stmtMemberDevices.all(memberId);
       const usage = db
         .prepare(`SELECT device_id AS deviceId, total_tokens AS totalTokens, direct_tokens AS directTokens FROM member_usage_day WHERE member_id = ?`)
         .all(memberId);
-      const needsMigration = devices.length > 0 && devices.every((device) => !device.syncedHere);
+      const needsMigration = devices.length > 0 && devices.every((device) => !device.syncedHere && !device.mirrored);
       return {
         memberId: member.id,
         displayName: member.displayName,
@@ -308,14 +316,12 @@ export function createRankService(db) {
         usageDays,
         usageRanking,
       );
-      const devices = db
-        .prepare(`SELECT client_version AS clientVersion, last_seen_at AS lastSeenAt FROM collector_device WHERE member_id = ? AND active = 1`)
-        .all(memberId);
+      const devices = stmtMemberDevices.all(memberId).filter((device) => device.active);
       return {
         ...stats,
         collection: {
           deviceCount: devices.length,
-          upgradeDeviceCount: devices.filter((d) => collectorUpgradeStatus(d.clientVersion) === 'recommended').length,
+          upgradeDeviceCount: devices.filter((d) => !d.mirrored && collectorUpgradeStatus(d.clientVersion) === 'recommended').length,
           lastSyncedAt: devices.length
             ? new Date(Math.max(...devices.map((d) => Date.parse(d.lastSeenAt)))).toISOString()
             : null,
