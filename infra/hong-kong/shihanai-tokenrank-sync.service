@@ -7,8 +7,10 @@ Wants=network-online.target
 Type=oneshot
 User=tokenrank
 Group=tokenrank
-Environment=RANK_SYNC_MEMBERS=/etc/tokenrank/legacy-sync-members.json
-Environment=RANK_SYNC_KEY_FILE=/etc/tokenrank/legacy-sync.key
+LoadCredential=members:/etc/tokenrank/legacy-sync-members.json
+LoadCredential=export-key:/etc/tokenrank/legacy-sync.key
+Environment=RANK_SYNC_MEMBERS=%d/members
+Environment=RANK_SYNC_KEY_FILE=%d/export-key
 Environment=TOKENRANK_DB_PATH=/var/lib/shihanai-tokenrank/tokenrank.db
 ExecStart=/usr/bin/python3 /srv/tokenrank/current/scripts/sync-legacy.py
 TimeoutStartSec=4min
