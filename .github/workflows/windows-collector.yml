@@ -1,0 +1,36 @@
+name: Windows collector
+on:
+  push:
+    paths:
+      - 'public/install.ps1'
+      - 'public/bin/*windows*.exe'
+      - 'collector/**'
+      - 'tests/windows-collector.ps1'
+      - '.github/workflows/windows-collector.yml'
+  workflow_dispatch:
+    inputs:
+      live_assets:
+        description: Test the published installer against a local test account
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  scheduled-sync:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Fresh install, upgrade and scheduled upload
+        shell: powershell
+        env:
+          TEST_LIVE_ASSETS: ${{ inputs.live_assets }}
+        run: ./tests/windows-collector.ps1
